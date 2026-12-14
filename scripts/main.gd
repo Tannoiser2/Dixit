@@ -44,7 +44,7 @@ const BRAVURE := ["Distratto", "Attento", "Esperto"]
 const BRAVURE_CURA := [0.25, 0.65, 1.0]
 const VOLO := 1.0                 # durata del volo di un coniglio (secondi)
 const VOLO_PUNTI := 1.1           # durata del volo dei punti
-const SALTO := 0.16               # un passo del coniglio sul percorso
+const SALTO := 0.5                # un passo del coniglio sul percorso (balzo morbido da una casella all'altra)
 var ia_scelta := -1               # ultimo posto IA di cui si è cambiato lo stile (per il commento)
 var anim: Dictionary = {}         # animazione dell'esito: voli dei conigli e dei punti
 var tex_posti: Dictionary = {}    # selfie dei telefoni: posto -> texture
@@ -428,43 +428,37 @@ func _prepara_animazione() -> void:
 	var rivela := dopo_voti
 	var e: Dictionary = m.s.esito
 	var cn := int(e.cn)
-	var punti: Array = []    # {g, pt, da (casella o -1 = centro), t, perché}
-	var tp := rivela + 1.4
 	var n := m.n_gioc()
 	var narr := int(m.s.narr)
-	if str(e.caso) == "alcuni":
-		punti.append({"g": narr, "pt": 3, "da": cn, "t": tp})
-		tp += 0.3
-		for i in e.trovato:
-			var pt := 3
-			if m.voti_max() == 2 and m.s.voti[str(i)].size() == 1:
-				pt += 1
-			punti.append({"g": int(i), "pt": pt, "da": cn, "t": tp})
-			tp += 0.3
-	else:
-		for i in n:
-			if i != narr:
-				punti.append({"g": i, "pt": 2, "da": -1, "t": tp})
-				tp += 0.2
-	tp += 0.4
-	for i in n:
-		var b := int(e.bonus[i])
-		if b > 0:
-			var mia := -1
-			for kk in m.s.tavolo.size():
-				if int(m.s.tavolo[kk].di) == i:
-					mia = kk
-			punti.append({"g": i, "pt": b, "da": mia, "t": tp})
-			tp += 0.35
-	# quando i punti di ogni giocatore sono arrivati, il coniglio salta casella per casella
+	# posizione di ogni coniglio nella pila della sua carta (dal basso)
+	var pila: Dictionary = {}
+	for v in voli:
+		v["j"] = int(pila.get(v.c, 0))
+		pila[v.c] = v.j + 1
+	# i punti: il coniglio di ogni giocatore diventa il suo punteggio del turno, che si sdoppia e vola al
+	# punteggio del giocatore; i punti del Narratore partono dal suo nome sotto la sua carta
+	var punti: Array = []    # {g, pt, c (carta), j (posto nella pila, -1 = etichetta del Narratore), t}
+	var tp := rivela + 1.6
+	punti.append({"g": narr, "pt": int(e.punti[narr]), "c": cn, "j": -1, "t": tp})
+	tp += 0.7
+	var visti: Dictionary = {}
+	for v in voli:
+		if visti.has(v.g):
+			continue
+		visti[v.g] = true
+		v["primo"] = true
+		punti.append({"g": int(v.g), "pt": int(e.punti[v.g]), "c": int(v.c), "j": int(v.j), "t": tp})
+		tp += 0.6
 	var arrivi: Dictionary = {}
+	var cambio: Dictionary = {}   # quando il nome sul coniglio lascia il posto al punteggio
 	for x in punti:
-		arrivi[x.g] = minf(float(arrivi.get(x.g, 1e9)), float(x.t) + VOLO_PUNTI)
+		arrivi[x.g] = float(x.t) + VOLO_PUNTI
+		cambio[x.g] = float(x.t)
 	var fine := tp + VOLO_PUNTI
 	for i in n:
 		if arrivi.has(i):
-			fine = maxf(fine, float(arrivi[i]) + SALTO * int(e.punti[i]) + 0.3)
-	anim = {"voli": voli, "rivela": rivela, "punti": punti, "arrivi": arrivi, "fine": fine}
+			fine = maxf(fine, float(arrivi[i]) + SALTO * int(e.punti[i]) + 0.4)
+	anim = {"voli": voli, "rivela": rivela, "punti": punti, "arrivi": arrivi, "cambio": cambio, "fine": fine}
 	rete.suono("round")
 
 ## punti mostrati in questo momento (durante l'animazione il coniglio avanza un passo alla volta)
@@ -481,6 +475,35 @@ func _punti_mostrati(i: int) -> int:
 		return prima
 	return mini(tot, prima + int(t / SALTO))
 
+## posizione «continua» sul percorso (per il balzo morbido da una casella all'altra)
+func _punti_continui(i: int) -> float:
+	var tot := float(m.s.gioc[i].punti)
+	if m.s.fase != "esito" or anim.is_empty() or not anim.arrivi.has(i):
+		return tot
+	var prima := tot - float(m.s.esito.punti[i])
+	var t := _ora() - float(anim.arrivi[i])
+	if t < 0:
+		return prima
+	return minf(tot, prima + t / SALTO)
+
+func _nome_corto(i: int) -> String:
+	var nn := m.nome(i)
+	if m.s.gioc[i].tipo == "ia":
+		for p in Regole.PERSONAGGI:
+			if p.nome == nn:
+				return str(p.corto)
+	if nn.length() <= 10:
+		return nn
+	var primo := nn.split(" ")[0]
+	return primo if primo.length() <= 10 else nn.left(9) + "."
+
+## pila dei conigli sulla carta: misure comuni a disegno e voli
+func _pila(r: Rect2, j: int, quanti: int) -> Rect2:
+	var hp := clampf(r.size.x / 4.2, 30.0, 44.0)
+	hp = minf(hp, (r.size.y - 70.0) / maxf(1, quanti) - 4.0)
+	hp = maxf(hp, 22.0)
+	return Rect2(r.position.x + 5, r.end.y - 8 - (j + 1) * (hp + 4), r.size.x - 10, hp)
+
 func _riga_giocatore(i: int) -> Rect2:
 	var y := 600.0
 	var h := minf(56.0 + maxf(0, get_size().y - 1080) / 10.0, (get_size().y - 10.0 - y) / maxf(1, m.n_gioc()))
@@ -491,6 +514,11 @@ func _gettone(r: Rect2, j: int) -> Dictionary:
 	var rg := clampf(r.size.x / 7.0, 14.0, 24.0)
 	var per_riga := maxi(1, int((r.size.x - 8) / (rg * 2 + 4)))
 	return {"c": r.position + Vector2(rg + 6 + (j % per_riga) * (rg * 2 + 4), r.size.y - rg - 8 - (j / per_riga) * (rg * 2 + 4)), "r": rg}
+
+func _badge_punti(c: Vector2, rg: float, pt: int, i: int) -> void:
+	draw_circle(c, rg + 2, INCHIOSTRO)
+	draw_circle(c, rg, _colore(i) if pt > 0 else Color(GRIGIO, 0.9))
+	_scritta(Rect2(c - Vector2(rg, rg), Vector2(rg, rg) * 2), "+%d" % pt, f_titolo, int(rg * 1.05), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 6, INCHIOSTRO)
 
 func _gettone_disegna(c: Vector2, rg: float, i: int) -> void:
 	draw_circle(c, rg, INCHIOSTRO)
@@ -518,25 +546,28 @@ func _disegna_voli(geo: Array) -> void:
 		var et := Rect2(p + Vector2(-80, 36 * scala), Vector2(160, 30))
 		_box(et, Color(CREMA, 0.95), _colore(v.g), 2, 10)
 		_scritta(et, m.nome(v.g), f_grassetto, 20, INCHIOSTRO, HORIZONTAL_ALIGNMENT_CENTER)
-	# i punti
+	# i punti: dal coniglio sulla carta (o dal nome del Narratore) al punteggio del giocatore
 	for x in anim.punti:
 		var t: float = (ora - float(x.t)) / VOLO_PUNTI
-		if t < 0.0 or t >= 1.0:
+		if t < 0.0 or t >= 1.0 or int(x.pt) <= 0:
 			continue
 		var p0: Vector2
-		if int(x.da) >= 0 and int(x.da) < geo.size():
-			p0 = (geo[int(x.da)] as Rect2).get_center()
+		var rc: Rect2 = geo[int(x.c)] if int(x.c) >= 0 and int(x.c) < geo.size() else Rect2(_area_tavolo().get_center(), Vector2.ONE)
+		if int(x.j) >= 0:
+			var quanti := 0
+			for v in anim.voli:
+				if int(v.c) == int(x.c):
+					quanti += 1
+			var pr := _pila(rc, int(x.j), quanti)
+			p0 = pr.position + Vector2(pr.size.y / 2, pr.size.y / 2)
 		else:
-			var a := _area_tavolo()
-			p0 = a.get_center()
+			p0 = Vector2(rc.end.x - 12, rc.end.y + 28)
 		var dst := _riga_giocatore(x.g)
 		var p1 := dst.position + Vector2(dst.size.x - 40, dst.size.y / 2)
 		var e := t * t * (3.0 - 2.0 * t)
-		var p := p0.lerp(p1, e) + Vector2(0, -sin(PI * e) * 90.0)
-		var raggio := 34.0 + 10.0 * sin(PI * e)
-		draw_circle(p, raggio + 4, INCHIOSTRO)
-		draw_circle(p, raggio, _colore(x.g))
-		_scritta(Rect2(p - Vector2(raggio, raggio), Vector2(raggio, raggio) * 2), "+%d" % x.pt, f_titolo, int(raggio * 0.95), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 6, INCHIOSTRO)
+		var p := p0.lerp(p1, e) + Vector2(0, -sin(PI * e) * 110.0)
+		var raggio := 26.0 + 14.0 * sin(PI * e)
+		_badge_punti(p, raggio, int(x.pt), int(x.g))
 
 # ------------------------------------------------------------------ inizio partita
 func _giocatori_menu() -> Array:
@@ -1117,21 +1148,30 @@ func _disegna_sinistra() -> void:
 		draw_texture_rect(tex_tabellone, tb, false)
 		var sc := tb.size.x / 910.0
 		var per_casella: Dictionary = {}
+		var in_volo: Array = []
 		for i in m.n_gioc():
-			var p := mini(_punti_mostrati(i), 30)
+			var pc := _punti_continui(i)
+			if absf(pc - roundf(pc)) > 0.001 and pc < 30.0:
+				in_volo.append(i)
+				continue
+			var p := mini(int(roundf(pc)), 30)
 			per_casella[p] = per_casella.get(p, []) + [i]
 		for p in per_casella:
 			var lista: Array = per_casella[p]
 			for k in lista.size():
 				var off := Vector2((k % 3 - 1) * 24, (k / 3) * 20 - 10 * (lista.size() > 3 as int))
-				var gi: int = lista[k]
-				# salto: mentre il coniglio avanza fa un piccolo balzo
-				var balzo := 0.0
-				if m.s.fase == "esito" and not anim.is_empty() and anim.arrivi.has(gi) and _punti_mostrati(gi) < int(m.s.gioc[gi].punti):
-					var tt := (_ora() - float(anim.arrivi[gi])) / SALTO
-					if tt >= 0:
-						balzo = -absf(sin(PI * fmod(tt, 1.0))) * 18.0
-				_coniglio(tb.position + Regole.PERCORSO[p] * sc + off + Vector2(0, balzo), 42 if balzo == 0.0 else 50, _colore(gi))
+				_coniglio(tb.position + Regole.PERCORSO[p] * sc + off, 42, _colore(lista[k]))
+		# chi sta avanzando: balzo morbido da una casella alla successiva
+		for i in in_volo:
+			var pc := _punti_continui(i)
+			var k0 := int(floor(pc))
+			var f := pc - k0
+			var ef := f * f * (3.0 - 2.0 * f)
+			var a: Vector2 = Regole.PERCORSO[mini(k0, 30)]
+			var b2: Vector2 = Regole.PERCORSO[mini(k0 + 1, 30)]
+			var pos: Vector2 = tb.position + a.lerp(b2, ef) * sc + Vector2(0, -sin(PI * f) * 26.0)
+			draw_circle(tb.position + a.lerp(b2, ef) * sc + Vector2(3, 10), 12.0 * (1.0 - 0.4 * sin(PI * f)), Color(0, 0, 0, 0.3))
+			_coniglio(pos, 46.0 + 8.0 * sin(PI * f), _colore(i))
 	# giocatori
 	var y := 600.0
 	var h := minf(56.0 + maxf(0, get_size().y - 1080) / 10.0, (get_size().y - 10.0 - y) / maxf(1, m.n_gioc()))
@@ -1272,26 +1312,36 @@ func _disegna_tavolo() -> void:
 				var et := Rect2(r.position.x - 4, r.end.y + 8, r.size.x + 8, 40)
 				_box(et, ORO if k == cn else Color(CREMA, 0.95), INCHIOSTRO, 2, 10)
 				_coniglio(et.position + Vector2(22, 20), 32, _colore(di))
-				_scritta(Rect2(et.position + Vector2(40, 0), Vector2(et.size.x - 46, 40)), ("Narratore " if k == cn else "") + m.nome(di), f_grassetto, 24, INCHIOSTRO, HORIZONTAL_ALIGNMENT_CENTER)
+				_scritta(Rect2(et.position + Vector2(40, 0), Vector2(et.size.x - (80 if k == cn else 46), 40)), _nome_corto(di), f_grassetto, 26, INCHIOSTRO, HORIZONTAL_ALIGNMENT_CENTER)
 			var j := 0
+			var quanti := 0
+			for v in (anim.get("voli", []) if not anim.is_empty() else []):
+				if int(v.c) == k:
+					quanti += 1
 			for v in (anim.get("voli", []) if not anim.is_empty() else []):
 				if int(v.c) != k:
 					continue
 				if _ora() >= float(v.t) + VOLO:
-					# appena arrivato il coniglio resta con il nome del giocatore; il nome sparisce quando
-					# tornano i punti (allora resta solo il gettone colorato)
-					var via_nome := float(anim.arrivi.get(int(v.g), float(anim.rivela) + 1.4))
-					if _ora() < via_nome:
-						var hp := clampf(r.size.y / 9.0, 22.0, 30.0)
-						var pr := Rect2(r.position.x + 6, r.end.y - 8 - (j + 1) * (hp + 3), r.size.x - 12, hp)
-						_box(pr, Color(CREMA, 0.95), _colore(int(v.g)), 3, int(hp / 2))
-						draw_circle(pr.position + Vector2(hp / 2, hp / 2), hp / 2 - 1, _colore(int(v.g)))
-						_coniglio(pr.position + Vector2(hp / 2, hp / 2), hp * 0.8, Color(1, 1, 1, 0.95))
-						_scritta(Rect2(pr.position + Vector2(hp + 4, 0), Vector2(pr.size.x - hp - 10, hp)), m.nome(int(v.g)), f_grassetto, int(hp * 0.7), INCHIOSTRO)
+					var g := int(v.g)
+					var pr := _pila(r, int(v.j), quanti)
+					var hp := pr.size.y
+					var cc := pr.position + Vector2(hp / 2, hp / 2)
+					if _ora() < float(anim.cambio.get(g, 1e9)):
+						# il coniglio con il nome del giocatore
+						_box(pr, Color(CREMA, 0.96), _colore(g), 3, int(hp / 2))
+						draw_circle(cc, hp / 2 - 1, _colore(g))
+						_coniglio(cc, hp * 0.85, Color(1, 1, 1, 0.95))
+						_scritta(Rect2(pr.position + Vector2(hp + 5, 0), Vector2(pr.size.x - hp - 10, hp)), _nome_corto(g), f_grassetto, int(hp * 0.72), INCHIOSTRO)
+					elif v.get("primo", false):
+						# al posto del coniglio resta il punteggio del giocatore (sul lato sinistro della carta)
+						_badge_punti(cc, hp / 2 + 2, int(m.s.esito.punti[g]), g)
 					else:
-						var gt := _gettone(r, j)
-						_gettone_disegna(gt.c, gt.r, int(v.g))
+						var gt := _gettone(r, int(v.j))
+						_gettone_disegna(cc, hp / 2 - 1, g)
 				j += 1
+			# i punti del Narratore restano accanto al suo nome
+			if k == cn and svela and not anim.is_empty() and _ora() >= float(anim.cambio.get(int(m.s.narr), 1e9)):
+				_badge_punti(Vector2(r.end.x - 12, r.end.y + 28), 22, int(m.s.esito.punti[int(m.s.narr)]), int(m.s.narr))
 			if anim.is_empty():
 				for vv in m.s.voti:
 					if k in m.s.voti[vv]:

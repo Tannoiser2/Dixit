@@ -37,14 +37,14 @@ const COLORI := [
 ## i personaggi IA: ognuno con il suo modo di leggere le immagini
 ## lett = quanto sono letterali i suoi indizi (0 poetico, 1 descrittivo); cura = quanto ragiona (0 istintivo, 1 attento)
 const PERSONAGGI := [
-	{"nome": "Nonna Favola", "lett": 0.55, "cura": 0.85},
-	{"nome": "Il Sognatore", "lett": 0.25, "cura": 0.6},
-	{"nome": "Maestra Ida", "lett": 0.7, "cura": 0.9},
-	{"nome": "Capitan Luna", "lett": 0.4, "cura": 0.7},
-	{"nome": "Lo Smemorato", "lett": 0.5, "cura": 0.35},
-	{"nome": "Poeta Erminio", "lett": 0.15, "cura": 0.75},
-	{"nome": "Zia Matita", "lett": 0.6, "cura": 0.65},
-	{"nome": "Il Bambino", "lett": 0.8, "cura": 0.45},
+	{"nome": "Nonna Favola", "corto": "Nonna", "lett": 0.55, "cura": 0.85},
+	{"nome": "Il Sognatore", "corto": "Sognatore", "lett": 0.25, "cura": 0.6},
+	{"nome": "Maestra Ida", "corto": "Ida", "lett": 0.7, "cura": 0.9},
+	{"nome": "Capitan Luna", "corto": "Capitano", "lett": 0.4, "cura": 0.7},
+	{"nome": "Lo Smemorato", "corto": "Smemorato", "lett": 0.5, "cura": 0.35},
+	{"nome": "Poeta Erminio", "corto": "Erminio", "lett": 0.15, "cura": 0.75},
+	{"nome": "Zia Matita", "corto": "Zia Matita", "lett": 0.6, "cura": 0.65},
+	{"nome": "Il Bambino", "corto": "Bambino", "lett": 0.8, "cura": 0.45},
 ]
 
 ## centro delle caselle 0-30 sul tabellone (immagine 910 x 904 pixel)
