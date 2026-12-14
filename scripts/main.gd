@@ -51,7 +51,7 @@ var tex_posti: Dictionary = {}    # selfie dei telefoni: posto -> texture
 var buchi: Array = []             # sagome «volto bucato»: [x, y, larghezza, altezza] del buco, in frazioni
 var mazzi_sel: Array = ["base"]
 var traguardo := 30
-var odyssey := true
+var odyssey := false              # doppio voto di Odyssey (7-8 giocatori): facoltativo, non è nel gioco base
 var qr_mod := ""
 var codice := ""
 var salvata = null
@@ -435,11 +435,16 @@ func _prepara_animazione() -> void:
 	for v in voli:
 		v["j"] = int(pila.get(v.c, 0))
 		pila[v.c] = v.j + 1
-	# i punti: il coniglio di ogni giocatore diventa il suo punteggio del turno, che si sdoppia e vola al
-	# punteggio del giocatore; i punti del Narratore partono dal suo nome sotto la sua carta
-	var punti: Array = []    # {g, pt, c (carta), j (posto nella pila, -1 = etichetta del Narratore), t}
+	# i punti, ognuno dalla sua origine:
+	# - il Narratore: dal suo nome sotto la sua carta (3 o 0);
+	# - chi ha votato: il suo coniglio sulla carta votata diventa i punti presi con il voto (3, 3+1 con un voto
+	#   solo di Odyssey, 2 se l'hanno trovata tutti o nessuno, 0 se ha sbagliato), che si sdoppiano e volano;
+	# - le esche: i punti bonus (1 per ogni voto ricevuto) partono dal nome sotto la propria carta.
+	var punti: Array = []    # {g, pt, c (carta), j (posto nella pila; -1 = nome sotto la carta), t}
+	var voto_pt: Dictionary = {}
 	var tp := rivela + 1.6
-	punti.append({"g": narr, "pt": int(e.punti[narr]), "c": cn, "j": -1, "t": tp})
+	var pn := int(e.punti[narr])
+	punti.append({"g": narr, "pt": pn, "c": cn, "j": -1, "t": tp})
 	tp += 0.7
 	var visti: Dictionary = {}
 	for v in voli:
@@ -447,18 +452,35 @@ func _prepara_animazione() -> void:
 			continue
 		visti[v.g] = true
 		v["primo"] = true
-		punti.append({"g": int(v.g), "pt": int(e.punti[v.g]), "c": int(v.c), "j": int(v.j), "t": tp})
+		var pv := int(e.punti[v.g]) - int(e.bonus[v.g])
+		voto_pt[v.g] = pv
+		punti.append({"g": int(v.g), "pt": pv, "c": int(v.c), "j": int(v.j), "t": tp})
+		tp += 0.6
+	tp += 0.3
+	var bonus_t: Dictionary = {}
+	for i in n:
+		var bb := int(e.bonus[i])
+		if bb <= 0:
+			continue
+		var mia := -1
+		for kk in m.s.tavolo.size():
+			if int(m.s.tavolo[kk].di) == i and mia < 0:
+				mia = kk
+		punti.append({"g": i, "pt": bb, "c": mia, "j": -1, "t": tp})
+		bonus_t[i] = tp
 		tp += 0.6
 	var arrivi: Dictionary = {}
-	var cambio: Dictionary = {}   # quando il nome sul coniglio lascia il posto al punteggio
+	var cambio: Dictionary = {}   # quando il nome sul coniglio lascia il posto ai punti del voto
 	for x in punti:
-		arrivi[x.g] = float(x.t) + VOLO_PUNTI
-		cambio[x.g] = float(x.t)
+		arrivi[x.g] = maxf(float(arrivi.get(x.g, 0.0)), float(x.t) + VOLO_PUNTI)
+		if int(x.j) >= 0 or int(x.g) == narr:
+			cambio[x.g] = float(x.t)
 	var fine := tp + VOLO_PUNTI
 	for i in n:
 		if arrivi.has(i):
 			fine = maxf(fine, float(arrivi[i]) + SALTO * int(e.punti[i]) + 0.4)
-	anim = {"voli": voli, "rivela": rivela, "punti": punti, "arrivi": arrivi, "cambio": cambio, "fine": fine}
+	anim = {"voli": voli, "rivela": rivela, "punti": punti, "arrivi": arrivi, "cambio": cambio, "fine": fine,
+		"voto_pt": voto_pt, "bonus_t": bonus_t}
 	rete.suono("round")
 
 ## punti mostrati in questo momento (durante l'animazione il coniglio avanza un passo alla volta)
@@ -514,6 +536,12 @@ func _gettone(r: Rect2, j: int) -> Dictionary:
 	var rg := clampf(r.size.x / 7.0, 14.0, 24.0)
 	var per_riga := maxi(1, int((r.size.x - 8) / (rg * 2 + 4)))
 	return {"c": r.position + Vector2(rg + 6 + (j % per_riga) * (rg * 2 + 4), r.size.y - rg - 8 - (j / per_riga) * (rg * 2 + 4)), "r": rg}
+
+func _prima_carta(i: int) -> int:
+	for kk in m.s.tavolo.size():
+		if int(m.s.tavolo[kk].di) == i:
+			return kk
+	return -1
 
 func _badge_punti(c: Vector2, rg: float, pt: int, i: int) -> void:
 	draw_circle(c, rg + 2, INCHIOSTRO)
@@ -1312,7 +1340,7 @@ func _disegna_tavolo() -> void:
 				var et := Rect2(r.position.x - 4, r.end.y + 8, r.size.x + 8, 40)
 				_box(et, ORO if k == cn else Color(CREMA, 0.95), INCHIOSTRO, 2, 10)
 				_coniglio(et.position + Vector2(22, 20), 32, _colore(di))
-				_scritta(Rect2(et.position + Vector2(40, 0), Vector2(et.size.x - (80 if k == cn else 46), 40)), _nome_corto(di), f_grassetto, 26, INCHIOSTRO, HORIZONTAL_ALIGNMENT_CENTER)
+				_scritta(Rect2(et.position + Vector2(40, 0), Vector2(et.size.x - 80, 40)), _nome_corto(di), f_grassetto, 26, INCHIOSTRO, HORIZONTAL_ALIGNMENT_CENTER)
 			var j := 0
 			var quanti := 0
 			for v in (anim.get("voli", []) if not anim.is_empty() else []):
@@ -1334,14 +1362,18 @@ func _disegna_tavolo() -> void:
 						_scritta(Rect2(pr.position + Vector2(hp + 5, 0), Vector2(pr.size.x - hp - 10, hp)), _nome_corto(g), f_grassetto, int(hp * 0.72), INCHIOSTRO)
 					elif v.get("primo", false):
 						# al posto del coniglio resta il punteggio del giocatore (sul lato sinistro della carta)
-						_badge_punti(cc, hp / 2 + 2, int(m.s.esito.punti[g]), g)
+						_badge_punti(cc, hp / 2 + 2, int(anim.voto_pt.get(g, 0)), g)
 					else:
 						var gt := _gettone(r, int(v.j))
 						_gettone_disegna(cc, hp / 2 - 1, g)
 				j += 1
 			# i punti del Narratore restano accanto al suo nome
-			if k == cn and svela and not anim.is_empty() and _ora() >= float(anim.cambio.get(int(m.s.narr), 1e9)):
-				_badge_punti(Vector2(r.end.x - 12, r.end.y + 28), 22, int(m.s.esito.punti[int(m.s.narr)]), int(m.s.narr))
+			if svela and not anim.is_empty():
+				var di2 := int(t.di)
+				if k == cn and _ora() >= float(anim.cambio.get(di2, 1e9)):
+					_badge_punti(Vector2(r.end.x - 12, r.end.y + 28), 22, int(m.s.esito.punti[di2]), di2)
+				elif k != cn and anim.bonus_t.has(di2) and _ora() >= float(anim.bonus_t[di2]) and _prima_carta(di2) == k:
+					_badge_punti(Vector2(r.end.x - 12, r.end.y + 28), 22, int(m.s.esito.bonus[di2]), di2)
 			if anim.is_empty():
 				for vv in m.s.voti:
 					if k in m.s.voti[vv]:

@@ -38,7 +38,7 @@ jobs:
           cp $T/web_nothreads_release.zip $T/web_nothreads_debug.zip
 
       - name: Partite automatiche di controllo
-        run: ./godot --headless --path . --import >/dev/null 2>&1 || true; ./godot --headless --path . -s tests/sim.gd -- corto
+        run: ./godot --headless --path . --import >/dev/null 2>&1 || true; ./godot --headless --path . -s tests/punteggio.gd && ./godot --headless --path . -s tests/sim.gd -- corto
 
       - name: Esporta il tabellone e copia la pagina dei telefoni
         run: tools/costruisci_web.sh ./godot

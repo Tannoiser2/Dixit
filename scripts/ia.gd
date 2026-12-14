@@ -280,6 +280,6 @@ static func vota(tavolo: Array, proprie: Array, indizio: String, stile: float, v
 		for k in lib:
 			if k != lib[i] and (seconda < 0 or p[k] > p[seconda]):
 				seconda = k
-		if seconda >= 0 and p[seconda] > 0.7 * p[lib[i]] and p[lib[i]] < 0.6:
+		if seconda >= 0 and p[seconda] > 0.8 * p[lib[i]] and p[lib[i]] < 0.45:
 			r.append(seconda)
 	return r
