@@ -15,7 +15,10 @@ mazzi del modulo Tabletop Simulator *Dixit: Complete Collection*. Fatta con Godo
   (generati con Kling AI, originali in `Desktop/Ludoteca/Dixit/Ritratti IA`); per ognuno si scelgono nella sala
   d'attesa lo **stile** (Poetico, Equilibrato, Letterale) e la **bravura** (Distratto, Attento, Esperto), con un breve
   commento che descrive come gioca.
-- **Selfie**: dal telefono ci si fa una foto che compare sul tavolo.
+- **Selfie e costumi**: dal telefono ci si fa una foto che compare sul tavolo, da sola o dentro uno dei 12 costumi
+  «volto bucato» (cavaliere, astronauta, mago, pirata, regina, aviatrice, sirena, domatrice, coniglio, gufo, volpe,
+  gatto) generati con Kling AI; `tools/sagome.py` ritaglia l'ovale verticale del volto, ridipinge il bianco avanzato
+  e salva la posizione del buco (`web/img/sagome/buchi.json`).
 - **Fine del turno animata**: i conigli volano dai giocatori alle carte votate, poi si svela la carta del Narratore,
   i punti volano dalle carte ai giocatori e i conigli avanzano casella per casella sul percorso.
 

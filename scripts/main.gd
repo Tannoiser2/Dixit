@@ -48,6 +48,7 @@ const SALTO := 0.16               # un passo del coniglio sul percorso
 var ia_scelta := -1               # ultimo posto IA di cui si è cambiato lo stile (per il commento)
 var anim: Dictionary = {}         # animazione dell'esito: voli dei conigli e dei punti
 var tex_posti: Dictionary = {}    # selfie dei telefoni: posto -> texture
+var buchi: Array = []             # sagome «volto bucato»: [x, y, larghezza, altezza] del buco, in frazioni
 var mazzi_sel: Array = ["base"]
 var traguardo := 30
 var odyssey := true
@@ -120,6 +121,11 @@ func _ready() -> void:
 	campo_nome.focus_exited.connect(_nome_fatto)
 	add_child(campo_nome)
 	IA.carica()
+	var fb := FileAccess.open("res://assets/dati/sagome.json", FileAccess.READ)
+	if fb:
+		var jb = JSON.parse_string(fb.get_as_text())
+		if jb is Array:
+			buchi = jb
 	var p := rete.parametri()
 	if p.has("prova"):
 		# partita di prova da riga di comando: prova=N giocatori IA (più uno su questo schermo se c'è "io")
@@ -215,7 +221,7 @@ func _evento(e: Dictionary) -> void:
 			var foto := str(e.get("foto", ""))
 			if foto != str(posti.get(i, {}).get("foto", "")):
 				tex_posti[i] = _foto(foto)
-			posti[i] = {"uid": e.uid, "nome": str(e.nome).strip_edges().left(14), "foto": foto}
+			posti[i] = {"uid": e.uid, "nome": str(e.nome).strip_edges().left(14), "foto": foto, "sag": int(e.get("sag", -1))}
 			if nuovo:
 				rete.suono("mod")
 			if schermata == "gioco":
@@ -351,6 +357,35 @@ func _tex_gioc(i: int) -> Texture2D:
 		return _tex_ia(int(g.get("pers", i)))
 	var p := int(mappa_posti.get(i, -1))
 	return tex_posti.get(p) if p >= 0 else null
+
+func _sag_menu(g: Dictionary) -> int:
+	return int(posti.get(int(g.posto), {}).get("sag", -1)) if g.tipo == "tel" else -1
+
+func _sag_gioc(i: int) -> int:
+	if m.s.gioc[i].tipo != "tel":
+		return -1
+	return int(posti.get(int(mappa_posti.get(i, -1)), {}).get("sag", -1))
+
+## selfie dentro la sagoma «volto bucato»: prima la foto nel buco, poi la sagoma sopra (in un riquadro tondeggiante)
+func _sagoma(c: Vector2, raggio: float, foto: Texture2D, sag: int, col: Color) -> void:
+	var r := Rect2(c - Vector2(raggio, raggio), Vector2(raggio, raggio) * 2)
+	_box(r.grow(4), INCHIOSTRO, Color.TRANSPARENT, 0, int(raggio * 0.35))
+	_box(r.grow(2), col, Color.TRANSPARENT, 0, int(raggio * 0.32))
+	var ts := _t("img/sagome/%d.webp" % sag)
+	if sag < buchi.size() and buchi[sag] is Array:
+		var b: Array = buchi[sag]
+		var hr := Rect2(r.position + Vector2(b[0], b[1]) * r.size.x, Vector2(b[2], b[3]) * r.size.x)
+		draw_rect(hr, Color(CREMA))
+		if foto:
+			# la foto copre tutto il buco (si allarga sul lato più lungo), tenuta dentro il riquadro
+			var lato := maxf(hr.size.x, hr.size.y) * 1.08
+			var fr := Rect2(hr.get_center() - Vector2(lato, lato) / 2, Vector2(lato, lato))
+			var dentro := fr.intersection(r)
+			if dentro.size.x > 0 and dentro.size.y > 0:
+				var src := Rect2((dentro.position - fr.position) / lato * foto.get_width(), dentro.size / lato * foto.get_width())
+				draw_texture_rect_region(foto, dentro, src)
+	if ts:
+		draw_texture_rect(ts, r, false)
 
 ## ritratto rotondo con il bordo del colore del giocatore (senza ritratto: un cerchio con l'iniziale)
 func _ritratto(c: Vector2, raggio: float, t: Texture2D, col: Color, iniziale := "") -> void:
@@ -858,7 +893,10 @@ func _disegna_menu_dentro() -> void:
 		var riga := Rect2(pg.position.x + 20, y, pg.size.x - 40, 70)
 		_box(riga, Color(1, 1, 1, 0.75), Color(INCHIOSTRO, 0.2), 2, 14)
 		_coniglio(riga.position + Vector2(30, 35), 50, Regole.COLORI[i].c)
-		_ritratto(riga.position + Vector2(86, 35), 28, _tex_menu(g), Regole.COLORI[i].c)
+		if _sag_menu(g) >= 0:
+			_sagoma(riga.position + Vector2(86, 35), 30, _tex_menu(g), _sag_menu(g), Regole.COLORI[i].c)
+		else:
+			_ritratto(riga.position + Vector2(86, 35), 28, _tex_menu(g), Regole.COLORI[i].c)
 		if g.tipo == "ia":
 			# stile di gioco dell'IA: si cambia toccando i due riquadri
 			_scritta(Rect2(riga.position + Vector2(122, 4), Vector2(170, 62)), str(g.nome), f_grassetto, 28, INCHIOSTRO)
@@ -1098,7 +1136,10 @@ func _disegna_sinistra() -> void:
 		var narr: bool = i == int(m.s.narr)
 		_box(r, Color(CREMA, 0.95) if not narr else ORO, INCHIOSTRO if narr else Color(ORO, 0.6), 3 if narr else 2, 12)
 		_coniglio(r.position + Vector2(24, r.size.y / 2), r.size.y * 0.75, _colore(i))
-		_ritratto(r.position + Vector2(70, r.size.y / 2), r.size.y * 0.4, _tex_gioc(i), _colore(i), str(g.nome).left(1))
+		if _sag_gioc(i) >= 0:
+			_sagoma(r.position + Vector2(70, r.size.y / 2), r.size.y * 0.44, _tex_gioc(i), _sag_gioc(i), _colore(i))
+		else:
+			_ritratto(r.position + Vector2(70, r.size.y / 2), r.size.y * 0.4, _tex_gioc(i), _colore(i), str(g.nome).left(1))
 		_scritta(Rect2(r.position + Vector2(100, 0), Vector2(220, r.size.y)), str(g.nome), f_grassetto, 28, INCHIOSTRO)
 		var stato := _stato_giocatore(i)
 		_scritta(Rect2(r.position + Vector2(325, 0), Vector2(175, r.size.y)), stato, f_corsivo, 22, Color(INCHIOSTRO, 0.75), HORIZONTAL_ALIGNMENT_RIGHT)
@@ -1130,7 +1171,10 @@ func _disegna_indizio() -> void:
 	var r := Rect2(620, 14, s.x - 640, 150)
 	draw_texture_rect(tex_fumetto, r, false)
 	var narr := int(m.s.narr)
-	_ritratto(r.position + Vector2(74, 66), 50, _tex_gioc(narr), _colore(narr), m.nome(narr).left(1))
+	if _sag_gioc(narr) >= 0:
+		_sagoma(r.position + Vector2(74, 66), 54, _tex_gioc(narr), _sag_gioc(narr), _colore(narr))
+	else:
+		_ritratto(r.position + Vector2(74, 66), 50, _tex_gioc(narr), _colore(narr), m.nome(narr).left(1))
 	_coniglio(r.position + Vector2(112, 100), 40, _colore(narr))
 	if m.s.fase == "fine":
 		var v := m.vincitori()

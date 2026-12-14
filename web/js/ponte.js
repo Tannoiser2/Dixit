@@ -56,7 +56,7 @@ window.FR = {
       codice = c;
       const url = base() + 'telefono.html?s=' + c + (q.get('rete') === 'locale' ? '&rete=locale' : '');
       coda.push({ e: 'stanza', codice: c, url });
-      const posto = (k, v) => coda.push({ e: 'posto', i: Number(k), uid: v?.uid || '', nome: v?.name || '', foto: v?.foto || '' });
+      const posto = (k, v) => coda.push({ e: 'posto', i: Number(k), uid: v?.uid || '', nome: v?.name || '', foto: v?.foto || '', sag: (v && v.sag !== undefined) ? Number(v.sag) : -1 });
       stacca.push(rete.onFigli(`${RADICE}/${c}/seats`, {
         aggiunto: posto, cambiato: posto,
         tolto: (k) => coda.push({ e: 'via', i: Number(k) }),

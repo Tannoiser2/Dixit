@@ -14,6 +14,22 @@ let rete = null;
 let codice = (q.get('s') || '').toUpperCase();
 let nome = carica('dixit_nome');
 let foto = carica('dixit_foto');
+let sag = Number(carica('dixit_sagoma') || -1);
+let buchi = [];
+const NOMI_SAGOME = ['Cavaliere', 'Astronauta', 'Mago', 'Pirata', 'Regina', 'Aviatrice', 'Sirena', 'Domatrice', 'Coniglio', 'Gufo', 'Volpe', 'Gatto'];
+fetch('img/sagome/buchi.json').then((r) => r.json()).then((b) => { buchi = b || []; if (posto < 0) disegnaIngresso(); }).catch(() => {});
+
+// la faccia del giocatore: il selfie da solo o dentro la sagoma scelta (foto nel buco, sagoma sopra)
+function volto(px, s = sag) {
+  if (s >= 0 && buchi[s]) {
+    const [x, y, w, h] = buchi[s];
+    const lato = Math.max(w, h) * 1.08;
+    const cx = x + w / 2, cy = y + h / 2;
+    const f = foto ? `<img src="${foto}" alt="" style="position:absolute;left:${(cx - lato / 2) * 100}%;top:${(cy - lato / 2) * 100}%;width:${lato * 100}%;height:${lato * 100}%;object-fit:cover">` : `<span style="position:absolute;left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${h * 100}%;background:#f8f0dc"></span>`;
+    return `<span class="volto" style="width:${px}px;height:${px}px">${f}<img src="img/sagome/${s}.webp" alt="" style="position:absolute;inset:0;width:100%;height:100%"></span>`;
+  }
+  return foto ? `<span class="volto tondo" style="width:${px}px;height:${px}px"><img src="${foto}" alt="" style="width:100%;height:100%;object-fit:cover"></span>` : '';
+}
 let posto = -1;
 let stato = null;
 let scheda = 'io';
@@ -39,11 +55,16 @@ function disegnaIngresso() {
   <div class="logo">Dixit</div>
   <div class="motto">Un'immagine vale più di mille parole</div>
   <div class="foglio">
-    <label class="selfie" id="selfie">
-      ${foto ? `<img src="${foto}" alt="">` : '<span>Fatti un<br>selfie</span>'}
+    <label class="selfie ${sag >= 0 ? 'con-sagoma' : ''}" id="selfie">
+      ${foto || sag >= 0 ? volto(150) : '<span>Fatti un<br>selfie</span>'}
       <input type="file" accept="image/*" capture="user" id="scatto" hidden>
     </label>
     <div class="piccolo" style="text-align:center">${foto ? 'Tocca la foto per rifarla' : 'La tua faccia comparirà sul tavolo (facoltativo)'}</div>
+    <div class="piccolo" style="text-align:center;margin-top:8px">Vuoi un costume? La tua faccia andrà al posto del volto:</div>
+    <div class="sagome">
+      <button class="sag ${sag < 0 ? 'su' : ''}" data-sag="-1"><span>Nessuno</span></button>
+      ${NOMI_SAGOME.map((n, k) => `<button class="sag ${sag === k ? 'su' : ''}" data-sag="${k}"><img src="img/sagome/${k}.webp" alt=""><span>${n}</span></button>`).join('')}
+    </div>
     <input id="nome" class="campo" maxlength="14" placeholder="Il tuo nome" value="${esc(nome)}" autocomplete="off">
     <input id="codice" class="campo codice" maxlength="4" placeholder="CODICE" value="${esc(codice)}" autocomplete="off" autocapitalize="characters">
     <button id="entra" class="bottone verde">Entra al tavolo</button>
@@ -51,6 +72,7 @@ function disegnaIngresso() {
     <div class="piccolo">Il codice di 4 lettere è sul tabellone (la TV), sotto il QR code.</div>
   </div>`;
   document.getElementById('scatto').addEventListener('change', (e) => scatta(e.target.files[0], disegnaIngresso));
+  app.querySelectorAll('[data-sag]').forEach((b) => { b.onclick = () => { sag = Number(b.dataset.sag); salva('dixit_sagoma', String(sag)); disegnaIngresso(); }; });
   document.getElementById('nome').addEventListener('input', (e) => { nome = e.target.value; });
   document.getElementById('codice').addEventListener('input', (e) => { codice = e.target.value.toUpperCase(); });
   document.getElementById('entra').addEventListener('click', () => entra());
@@ -94,6 +116,7 @@ async function entra() {
     for (const [k, v] of Object.entries(seats)) if (v && v.uid === rete.uid) mio = Number(k);
     const dati = { uid: rete.uid, name: nome };
     if (foto) dati.foto = foto;
+    if (sag >= 0) dati.sag = sag;
     if (mio >= 0) await rete.set(`${RADICE}/${codice}/seats/${mio}`, dati);
     else {
       for (let i = 0; i < MAX && mio < 0; i++) {
@@ -215,7 +238,7 @@ function disegna() {
     return;
   }
   const g = s.gioc[me];
-  h += `<div class="testa">${coniglio(col(g))}<label class="mini-selfie">${foto ? `<img src="${foto}" alt="">` : '<span>foto</span>'}<input type="file" accept="image/*" capture="user" id="scatto2" hidden></label><span class="nome">${esc(g.nome)}</span><span class="punti">${g.punti}</span></div>`;
+  h += `<div class="testa">${coniglio(col(g))}<label class="mini-selfie">${foto || sag >= 0 ? volto(42) : '<span>foto</span>'}<input type="file" accept="image/*" capture="user" id="scatto2" hidden></label><span class="nome">${esc(g.nome)}</span><span class="punti">${g.punti}</span></div>`;
   h += `<div class="schede"><button data-s="io" class="${scheda === 'io' ? 'su' : ''}">Carte</button><button data-s="tavolo" class="${scheda === 'tavolo' ? 'su' : ''}">Tavolo</button><button data-s="regole" class="${scheda === 'regole' ? 'su' : ''}">Aiuto</button></div>`;
   const narr = s.gioc[s.narr];
   if (s.fase !== 'fine') {
@@ -319,7 +342,7 @@ function vistaTavolo(s, me) {
     if (s.fase === 'voto' && i !== s.narr) st = s.votato.includes(String(i)) ? 'ha votato' : 'vota...';
     if (i === s.narr) st = 'Narratore';
     if (s.fase === 'esito') st = `+${s.esito.punti[i]}`;
-    const vis = g.tipo === 'ia' ? `<img class="ritr" src="img/ritratti/${(g.pers || 0) % 8}.webp" alt="">` : (i === me && foto ? `<img class="ritr" src="${foto}" alt="">` : '');
+    const vis = g.tipo === 'ia' ? `<img class="ritr" src="img/ritratti/${(g.pers || 0) % 8}.webp" alt="">` : (i === me && (foto || sag >= 0) ? volto(36) : '');
     h += `<div class="riga ${i === s.narr ? 'narr' : ''}">${coniglio(col(g))}${vis}<span class="n">${esc(g.nome)}${i === me ? ' (tu)' : ''}</span><span class="s">${st}</span><span class="p">${g.punti}</span></div>`;
   });
   h += '</div>';
