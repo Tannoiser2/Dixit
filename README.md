@@ -11,7 +11,13 @@ mazzi del modulo Tabletop Simulator *Dixit: Complete Collection*. Fatta con Godo
   *Tavolo* mostra le carte scoperte, i punteggi e il diario: chi è lontano gioca da casa con lo stesso codice.
 - **Su questo schermo**: chi non ha il telefono gioca sul tavolo; con più giocatori sullo schermo una tendina nasconde
   le carte finché il giocatore giusto non tocca «Sono io».
-- **L'IA** gioca i posti vuoti (anche se Dixit non ha un solitario): otto personaggi, ognuno con il suo stile.
+- **L'IA** gioca i posti vuoti (anche se Dixit non ha un solitario): otto personaggi con il loro ritratto
+  (generati con Kling AI, originali in `Desktop/Ludoteca/Dixit/Ritratti IA`); per ognuno si scelgono nella sala
+  d'attesa lo **stile** (Poetico, Equilibrato, Letterale) e la **bravura** (Distratto, Attento, Esperto), con un breve
+  commento che descrive come gioca.
+- **Selfie**: dal telefono ci si fa una foto che compare sul tavolo.
+- **Fine del turno animata**: i conigli volano dai giocatori alle carte votate, poi si svela la carta del Narratore,
+  i punti volano dalle carte ai giocatori e i conigli avanzano casella per casella sul percorso.
 
 Si gioca qui: **https://tannoiser2.github.io/Dixit/**
 

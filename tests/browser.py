@@ -35,6 +35,8 @@ with sync_playwright() as pw:
         p.set_viewport_size({'width': 390, 'height': 844})
         p.on('pageerror', lambda e, n=nome: errori.append(n + ' ' + str(e)))
         p.goto(B + f'telefono.html?rete=locale&s={codice}')
+        p.set_input_files('#scatto', os.path.join(FOTO, 'menu.png'))
+        p.wait_for_timeout(800)
         p.fill('#nome', nome)
         p.click('#entra')
         p.wait_for_timeout(5000)

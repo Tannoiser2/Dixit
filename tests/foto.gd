@@ -13,11 +13,13 @@ func _init() -> void:
 	if par.has("regole"):
 		scena.sovrapposto = "regole"
 		scena.pagina_regole = int(par.regole)
+	if par.has("ia_scelta"):
+		scena.ia_scelta = int(par.ia_scelta)
 	if par.has("diario"):
 		scena.sovrapposto = "diario"
 	var quante := int(par.get("quante", 1))
 	for i in quante:
-		await create_timer(float(par.get("dopo", 3))).timeout
+		await create_timer(float(par.get("dopo", 3)) if i == 0 else float(par.get("ogni", par.get("dopo", 3)))).timeout
 		if par.has("tutorial_avanti"):
 			scena.tut_letto = scena.tut_passo
 		await RenderingServer.frame_post_draw

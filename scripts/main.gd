@@ -37,6 +37,17 @@ var tex_fumetto: Texture2D
 var posti: Dictionary = {}        # posto del telefono -> {uid, nome, foto}
 var locali: Array = []            # nomi dei giocatori su questo schermo
 var n_ia := 3
+var ia_stili: Array = []          # per ogni posto IA: {stile: 0-2, brav: 0-2}
+const STILI := ["Poetico", "Equilibrato", "Letterale"]
+const STILI_LETT := [0.15, 0.5, 0.85]
+const BRAVURE := ["Distratto", "Attento", "Esperto"]
+const BRAVURE_CURA := [0.25, 0.65, 1.0]
+const VOLO := 1.0                 # durata del volo di un coniglio (secondi)
+const VOLO_PUNTI := 1.1           # durata del volo dei punti
+const SALTO := 0.16               # un passo del coniglio sul percorso
+var ia_scelta := -1               # ultimo posto IA di cui si è cambiato lo stile (per il commento)
+var anim: Dictionary = {}         # animazione dell'esito: voli dei conigli e dei punti
+var tex_posti: Dictionary = {}    # selfie dei telefoni: posto -> texture
 var mazzi_sel: Array = ["base"]
 var traguardo := 30
 var odyssey := true
@@ -53,7 +64,6 @@ var attivo := -1                  # giocatore su questo schermo che ha alzato la
 var zoom := -1
 var zoom_azione := Callable()
 var esito_t := 0.0
-var scritte: Array = []           # punti che volano: {testo, pos, t0, col}
 var err_tel: Dictionary = {}
 var sug_tel: Dictionary = {}
 var campo: LineEdit
@@ -202,7 +212,10 @@ func _evento(e: Dictionary) -> void:
 		"posto":
 			var i := int(e.i)
 			var nuovo := not posti.has(i)
-			posti[i] = {"uid": e.uid, "nome": str(e.nome).strip_edges().left(14)}
+			var foto := str(e.get("foto", ""))
+			if foto != str(posti.get(i, {}).get("foto", "")):
+				tex_posti[i] = _foto(foto)
+			posti[i] = {"uid": e.uid, "nome": str(e.nome).strip_edges().left(14), "foto": foto}
 			if nuovo:
 				rete.suono("mod")
 			if schermata == "gioco":
@@ -210,6 +223,7 @@ func _evento(e: Dictionary) -> void:
 		"via":
 			var i := int(e.i)
 			posti.erase(i)
+			tex_posti.erase(i)
 			if schermata == "gioco":
 				for g in m.n_gioc():
 					if int(mappa_posti.get(g, -1)) == i:
@@ -305,6 +319,185 @@ func _salva() -> void:
 	else:
 		rete.salva_partita({})
 
+# ------------------------------------------------------------------ ritratti e selfie
+func _foto(s_: String) -> Texture2D:
+	var k := s_.find("base64,")
+	if k < 0:
+		return null
+	var img := Image.new()
+	if img.load_jpg_from_buffer(Marshalls.base64_to_raw(s_.substr(k + 7))) != OK:
+		return null
+	var lato := mini(img.get_width(), img.get_height())
+	if lato < 8:
+		return null
+	img = img.get_region(Rect2i((img.get_width() - lato) / 2, (img.get_height() - lato) / 2, lato, lato))
+	img.resize(192, 192, Image.INTERPOLATE_LANCZOS)
+	return ImageTexture.create_from_image(img)
+
+func _tex_ia(pers: int) -> Texture2D:
+	return _t("img/ritratti/%d.webp" % (pers % Regole.PERSONAGGI.size()))
+
+func _tex_menu(g: Dictionary) -> Texture2D:
+	match g.tipo:
+		"tel":
+			return tex_posti.get(int(g.posto))
+		"ia":
+			return _tex_ia(int(g.pers))
+	return null
+
+func _tex_gioc(i: int) -> Texture2D:
+	var g: Dictionary = m.s.gioc[i]
+	if g.tipo == "ia":
+		return _tex_ia(int(g.get("pers", i)))
+	var p := int(mappa_posti.get(i, -1))
+	return tex_posti.get(p) if p >= 0 else null
+
+## ritratto rotondo con il bordo del colore del giocatore (senza ritratto: un cerchio con l'iniziale)
+func _ritratto(c: Vector2, raggio: float, t: Texture2D, col: Color, iniziale := "") -> void:
+	draw_circle(c, raggio + 4, INCHIOSTRO)
+	draw_circle(c, raggio + 2, col)
+	if t:
+		# disegno a spicchi: la texture si ritaglia in un cerchio con un poligono
+		var punti := PackedVector2Array()
+		var uv := PackedVector2Array()
+		for k in 40:
+			var a := TAU * k / 40.0
+			var d := Vector2(cos(a), sin(a))
+			punti.append(c + d * raggio)
+			uv.append(Vector2(0.5, 0.5) + d * 0.5)
+		draw_colored_polygon(punti, Color.WHITE, uv, t)
+	else:
+		draw_circle(c, raggio, Color(CREMA, 0.9))
+		if iniziale != "":
+			_scritta(Rect2(c - Vector2(raggio, raggio), Vector2(raggio, raggio) * 2), iniziale, f_titolo, int(raggio * 1.1), INCHIOSTRO, HORIZONTAL_ALIGNMENT_CENTER)
+
+# ------------------------------------------------------------------ animazione dell'esito
+## i voti volano uno alla volta (coniglio dal giocatore alla carta); poi si svela la carta del Narratore;
+## poi i punti volano dalle carte ai giocatori e i conigli avanzano sul percorso
+func _prepara_animazione() -> void:
+	var t0 := _ora() + 0.4
+	var voli: Array = []
+	var k := 0
+	for i in m.n_gioc():
+		if not m.s.voti.has(str(i)):
+			continue
+		for c in m.s.voti[str(i)]:
+			voli.append({"g": i, "c": int(c), "t": t0 + k * 0.55})
+			k += 1
+	var dopo_voti := t0 + maxi(0, k - 1) * 0.55 + VOLO + 0.3
+	var rivela := dopo_voti
+	var e: Dictionary = m.s.esito
+	var cn := int(e.cn)
+	var punti: Array = []    # {g, pt, da (casella o -1 = centro), t, perché}
+	var tp := rivela + 1.4
+	var n := m.n_gioc()
+	var narr := int(m.s.narr)
+	if str(e.caso) == "alcuni":
+		punti.append({"g": narr, "pt": 3, "da": cn, "t": tp})
+		tp += 0.3
+		for i in e.trovato:
+			var pt := 3
+			if m.voti_max() == 2 and m.s.voti[str(i)].size() == 1:
+				pt += 1
+			punti.append({"g": int(i), "pt": pt, "da": cn, "t": tp})
+			tp += 0.3
+	else:
+		for i in n:
+			if i != narr:
+				punti.append({"g": i, "pt": 2, "da": -1, "t": tp})
+				tp += 0.2
+	tp += 0.4
+	for i in n:
+		var b := int(e.bonus[i])
+		if b > 0:
+			var mia := -1
+			for kk in m.s.tavolo.size():
+				if int(m.s.tavolo[kk].di) == i:
+					mia = kk
+			punti.append({"g": i, "pt": b, "da": mia, "t": tp})
+			tp += 0.35
+	# quando i punti di ogni giocatore sono arrivati, il coniglio salta casella per casella
+	var arrivi: Dictionary = {}
+	for x in punti:
+		arrivi[x.g] = minf(float(arrivi.get(x.g, 1e9)), float(x.t) + VOLO_PUNTI)
+	var fine := tp + VOLO_PUNTI
+	for i in n:
+		if arrivi.has(i):
+			fine = maxf(fine, float(arrivi[i]) + SALTO * int(e.punti[i]) + 0.3)
+	anim = {"voli": voli, "rivela": rivela, "punti": punti, "arrivi": arrivi, "fine": fine}
+	rete.suono("round")
+
+## punti mostrati in questo momento (durante l'animazione il coniglio avanza un passo alla volta)
+func _punti_mostrati(i: int) -> int:
+	var tot := int(m.s.gioc[i].punti)
+	if m.s.fase != "esito" or anim.is_empty():
+		return tot
+	var guad := int(m.s.esito.punti[i])
+	var prima := tot - guad
+	if not anim.arrivi.has(i):
+		return tot
+	var t := _ora() - float(anim.arrivi[i])
+	if t < 0:
+		return prima
+	return mini(tot, prima + int(t / SALTO))
+
+func _riga_giocatore(i: int) -> Rect2:
+	var y := 600.0
+	var h := minf(56.0 + maxf(0, get_size().y - 1080) / 10.0, (get_size().y - 10.0 - y) / maxf(1, m.n_gioc()))
+	return Rect2(20, y + i * h, 580, h - 6)
+
+## posizione di un gettone di voto sopra la carta (in basso, in fila)
+func _gettone(r: Rect2, j: int) -> Dictionary:
+	var rg := clampf(r.size.x / 7.0, 14.0, 24.0)
+	var per_riga := maxi(1, int((r.size.x - 8) / (rg * 2 + 4)))
+	return {"c": r.position + Vector2(rg + 6 + (j % per_riga) * (rg * 2 + 4), r.size.y - rg - 8 - (j / per_riga) * (rg * 2 + 4)), "r": rg}
+
+func _gettone_disegna(c: Vector2, rg: float, i: int) -> void:
+	draw_circle(c, rg, INCHIOSTRO)
+	draw_circle(c, rg - 3, _colore(i))
+	_coniglio(c, rg * 1.25, Color(1, 1, 1, 0.9))
+
+## tutto ciò che vola sopra il tavolo durante l'esito
+func _disegna_voli(geo: Array) -> void:
+	var ora := _ora()
+	# i conigli dei voti
+	var arrivati: Dictionary = {}
+	for v in anim.voli:
+		var t: float = (ora - float(v.t)) / VOLO
+		if t < 0.0 or t >= 1.0:
+			continue
+		var r: Rect2 = geo[v.c]
+		var da := _riga_giocatore(v.g)
+		var p0 := da.position + Vector2(da.size.x - 110, da.size.y / 2)
+		var p1 := r.get_center()
+		var e := t * t * (3.0 - 2.0 * t)
+		var p := p0.lerp(p1, e) + Vector2(0, -sin(PI * e) * 160.0)
+		var scala := 1.0 + 0.6 * sin(PI * e)
+		draw_circle(p + Vector2(4, 8), 30 * scala, Color(0, 0, 0, 0.25))
+		_coniglio(p, 62 * scala, _colore(v.g))
+		var et := Rect2(p + Vector2(-80, 36 * scala), Vector2(160, 30))
+		_box(et, Color(CREMA, 0.95), _colore(v.g), 2, 10)
+		_scritta(et, m.nome(v.g), f_grassetto, 20, INCHIOSTRO, HORIZONTAL_ALIGNMENT_CENTER)
+	# i punti
+	for x in anim.punti:
+		var t: float = (ora - float(x.t)) / VOLO_PUNTI
+		if t < 0.0 or t >= 1.0:
+			continue
+		var p0: Vector2
+		if int(x.da) >= 0 and int(x.da) < geo.size():
+			p0 = (geo[int(x.da)] as Rect2).get_center()
+		else:
+			var a := _area_tavolo()
+			p0 = a.get_center()
+		var dst := _riga_giocatore(x.g)
+		var p1 := dst.position + Vector2(dst.size.x - 40, dst.size.y / 2)
+		var e := t * t * (3.0 - 2.0 * t)
+		var p := p0.lerp(p1, e) + Vector2(0, -sin(PI * e) * 90.0)
+		var raggio := 34.0 + 10.0 * sin(PI * e)
+		draw_circle(p, raggio + 4, INCHIOSTRO)
+		draw_circle(p, raggio, _colore(x.g))
+		_scritta(Rect2(p - Vector2(raggio, raggio), Vector2(raggio, raggio) * 2), "+%d" % x.pt, f_titolo, int(raggio * 0.95), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 6, INCHIOSTRO)
+
 # ------------------------------------------------------------------ inizio partita
 func _giocatori_menu() -> Array:
 	var r: Array = []
@@ -313,8 +506,19 @@ func _giocatori_menu() -> Array:
 	for n in locali:
 		r.append({"nome": n, "tipo": "schermo", "posto": -1})
 	for k in n_ia:
-		r.append({"nome": Regole.PERSONAGGI[k % Regole.PERSONAGGI.size()].nome, "tipo": "ia", "posto": -1, "pers": k})
+		var st := _stile_ia(k)
+		r.append({"nome": Regole.PERSONAGGI[k % Regole.PERSONAGGI.size()].nome, "tipo": "ia", "posto": -1, "pers": k,
+			"lett": STILI_LETT[st.stile], "cura": BRAVURE_CURA[st.brav], "k": k})
 	return r.slice(0, 8)
+
+## stile di gioco del posto IA k (all'inizio quello del suo personaggio)
+func _stile_ia(k: int) -> Dictionary:
+	while ia_stili.size() <= k:
+		var p: Dictionary = Regole.PERSONAGGI[ia_stili.size() % Regole.PERSONAGGI.size()]
+		var st := 0 if p.lett < 0.35 else (2 if p.lett > 0.65 else 1)
+		var br := 0 if p.cura < 0.45 else (2 if p.cura > 0.8 else 1)
+		ia_stili.append({"stile": st, "brav": br})
+	return ia_stili[k]
 
 func _inizia() -> void:
 	var gs := _giocatori_menu()
@@ -331,6 +535,9 @@ func _inizia() -> void:
 		if g.has("pers"):
 			d.pers = int(g.pers)
 			pers_libere.erase(int(g.pers))
+		if g.has("lett"):
+			d.lett = g.lett
+			d.cura = g.cura
 		lista.append(d)
 		mappa_posti[i] = int(g.posto)
 	for d in lista:
@@ -346,7 +553,6 @@ func _entra_in_gioco() -> void:
 	attese = {}
 	sel = []
 	attivo = -1
-	scritte = []
 	errore = ""
 	_dopo_azione()
 
@@ -401,14 +607,10 @@ func _dopo_azione() -> void:
 	sel = []
 	if m.s.fase == "esito" and esito_t <= 0.0:
 		esito_t = _ora()
-		rete.suono("round")
-		var n := m.n_gioc()
-		for i in n:
-			var pt := int(m.s.esito.punti[i])
-			if pt > 0:
-				scritte.append({"testo": "+%d" % pt, "g": i, "t0": _ora() + 0.6})
+		_prepara_animazione()
 	if m.s.fase != "esito":
 		esito_t = 0.0
+		anim = {}
 	# le carte si scaricano in anticipo: quelle già calate (coperte) e le mani di chi gioca qui
 	var ids: Array = []
 	for k in m.s.giocate:
@@ -442,7 +644,10 @@ func _stile(narr: int) -> float:
 	return 0.5 if int(st.t) == 0 else float(st.trov) / float(st.t)
 
 func _pers(i: int) -> Dictionary:
-	return Regole.PERSONAGGI[int(m.s.gioc[i].get("pers", i)) % Regole.PERSONAGGI.size()]
+	var g: Dictionary = m.s.gioc[i]
+	if g.has("lett"):
+		return {"lett": float(g.lett), "cura": float(g.cura)}
+	return Regole.PERSONAGGI[int(g.get("pers", i)) % Regole.PERSONAGGI.size()]
 
 func _decide_ia(i: int) -> void:
 	var g: Dictionary = m.s.gioc[i]
@@ -458,7 +663,9 @@ func _decide_ia(i: int) -> void:
 				rete.suono("carta")
 		"voto":
 			if i != int(m.s.narr):
-				m.vota(i, IA.vota(m.s.tavolo, m.proprie(i), m.s.indizio, _stile(int(m.s.narr)), m.voti_max(), _pers(i), rng))
+				# solo i giocatori esperti tengono conto dello stile del Narratore
+				var stile := _stile(int(m.s.narr)) if float(_pers(i).cura) >= 0.9 else 0.5
+				m.vota(i, IA.vota(m.s.tavolo, m.proprie(i), m.s.indizio, stile, m.voti_max(), _pers(i), rng))
 	_dopo_azione()
 
 func _indizi_usati() -> Array:
@@ -491,7 +698,7 @@ func _process(_d: float) -> void:
 				_decide_ia(i)
 				break
 	elif m.s.fase == "esito" and not tutorial:
-		if _ora() - esito_t > 30.0:
+		if _ora() - float(anim.get("fine", esito_t)) > 25.0:
 			_prossimo()
 	queue_redraw()
 
@@ -650,10 +857,19 @@ func _disegna_menu_dentro() -> void:
 		var g: Dictionary = gs[i]
 		var riga := Rect2(pg.position.x + 20, y, pg.size.x - 40, 70)
 		_box(riga, Color(1, 1, 1, 0.75), Color(INCHIOSTRO, 0.2), 2, 14)
-		_coniglio(riga.position + Vector2(40, 35), 54, Regole.COLORI[i].c)
-		var tipo: String = {"tel": "telefono", "schermo": "su questo schermo", "ia": "IA"}[g.tipo]
-		_scritta(Rect2(riga.position + Vector2(80, 4), Vector2(330, 62)), str(g.nome), f_grassetto, 32, INCHIOSTRO)
-		_scritta(Rect2(riga.position + Vector2(420, 4), Vector2(170, 62)), tipo, f_corsivo, 24, GRIGIO, HORIZONTAL_ALIGNMENT_RIGHT)
+		_coniglio(riga.position + Vector2(30, 35), 50, Regole.COLORI[i].c)
+		_ritratto(riga.position + Vector2(86, 35), 28, _tex_menu(g), Regole.COLORI[i].c)
+		if g.tipo == "ia":
+			# stile di gioco dell'IA: si cambia toccando i due riquadri
+			_scritta(Rect2(riga.position + Vector2(122, 4), Vector2(170, 62)), str(g.nome), f_grassetto, 28, INCHIOSTRO)
+			var st := _stile_ia(int(g.k))
+			var kk := int(g.k)
+			_scelta(Rect2(riga.position.x + 300, riga.position.y + 10, 136, 50), STILI[st.stile], kk == ia_scelta, func(): st.stile = (st.stile + 1) % 3; ia_scelta = kk, 22)
+			_scelta(Rect2(riga.position.x + 444, riga.position.y + 10, 136, 50), BRAVURE[st.brav], kk == ia_scelta, func(): st.brav = (st.brav + 1) % 3; ia_scelta = kk, 22)
+		else:
+			var tipo: String = {"tel": "telefono", "schermo": "su questo schermo"}[g.tipo]
+			_scritta(Rect2(riga.position + Vector2(122, 4), Vector2(290, 62)), str(g.nome), f_grassetto, 32, INCHIOSTRO)
+			_scritta(Rect2(riga.position + Vector2(420, 4), Vector2(170, 62)), tipo, f_corsivo, 24, GRIGIO, HORIZONTAL_ALIGNMENT_RIGHT)
 		var via := Rect2(riga.end.x - 60, riga.position.y + 10, 50, 50)
 		_box(via, Color(ROSSO, 0.9), INCHIOSTRO, 2, 25)
 		draw_line(via.get_center() - Vector2(10, 10), via.get_center() + Vector2(10, 10), Color.WHITE, 4)
@@ -662,8 +878,15 @@ func _disegna_menu_dentro() -> void:
 		_zona(via, func(): _togli(gg))
 		if g.tipo == "schermo":
 			var ii := locali.find(g.nome)
-			_zona(Rect2(riga.position + Vector2(80, 0), Vector2(330, 70)), func(): _modifica_nome(ii))
+			_zona(Rect2(riga.position + Vector2(120, 0), Vector2(290, 70)), func(): _modifica_nome(ii))
 		y += 80
+	if n_ia > 0:
+		var commento := "Tocca lo stile o la bravura di un giocatore IA per cambiarli: qui comparirà come gioca."
+		if ia_scelta >= 0 and ia_scelta < n_ia:
+			var st := _stile_ia(ia_scelta)
+			commento = "%s: %s %s" % [Regole.PERSONAGGI[ia_scelta % Regole.PERSONAGGI.size()].nome, Testi.STILI_IA[st.stile], Testi.BRAVURE_IA[st.brav]]
+		_box(Rect2(pg.position.x + 20, pg.end.y - 226, pg.size.x - 40, 128), Color(ORO, 0.18), Color(ORO, 0.6), 2, 12)
+		_paragrafo(Rect2(pg.position.x + 34, pg.end.y - 218, pg.size.x - 68, 116), commento, f_corsivo, 25, INCHIOSTRO)
 	var yb := pg.end.y - 90
 	_bottone(Rect2(pg.position.x + 20, yb, 320, 70), "+ su questo schermo", _aggiungi_locale, BLU, 26, gs.size() < 8)
 	_bottone(Rect2(pg.position.x + 360, yb, 320, 70), "+ giocatore IA", func(): n_ia += 1, VERDE, 26, gs.size() < 8)
@@ -778,8 +1001,8 @@ func _posiziona_campi() -> void:
 		var gs := _giocatori_menu()
 		var idx := posti.size() + campo_nome_i
 		var x0 := (get_size().x - 1920.0) / 2.0
-		campo_nome.position = Vector2(x0 + 150, 300 + idx * 80 + 8 + maxf(0, (get_size().y - 1080.0) / 2.0))
-		campo_nome.size = Vector2(330, 54)
+		campo_nome.position = Vector2(x0 + 190, 300 + idx * 80 + 8 + maxf(0, (get_size().y - 1080.0) / 2.0))
+		campo_nome.size = Vector2(290, 54)
 		if idx >= gs.size():
 			campo_nome.visible = false
 
@@ -834,6 +1057,8 @@ func _disegna_gioco() -> void:
 	_box(b, Color(CREMA, 0.93), ORO, 3, 16)
 	var ultime: Array = m.s.diario.slice(maxi(0, m.s.diario.size() - 1))
 	var testo := str(ultime[0].x) if ultime.size() else ""
+	if m.s.fase == "esito" and not anim.is_empty() and _ora() < float(anim.fine):
+		testo = "Si contano i voti..." if _ora() < float(anim.rivela) else "Si assegnano i punti..."
 	_scritta(Rect2(b.position + Vector2(20, 4), Vector2(b.size.x - 560, 56)), testo, f_testo, 26, INCHIOSTRO)
 	_zona(Rect2(b.position, Vector2(b.size.x - 540, b.size.y)), func(): sovrapposto = "diario")
 	var bx := b.end.x - 530
@@ -850,13 +1075,20 @@ func _disegna_sinistra() -> void:
 		var sc := tb.size.x / 910.0
 		var per_casella: Dictionary = {}
 		for i in m.n_gioc():
-			var p := mini(int(m.s.gioc[i].punti), 30)
+			var p := mini(_punti_mostrati(i), 30)
 			per_casella[p] = per_casella.get(p, []) + [i]
 		for p in per_casella:
 			var lista: Array = per_casella[p]
 			for k in lista.size():
 				var off := Vector2((k % 3 - 1) * 24, (k / 3) * 20 - 10 * (lista.size() > 3 as int))
-				_coniglio(tb.position + Regole.PERCORSO[p] * sc + off, 42, _colore(lista[k]))
+				var gi: int = lista[k]
+				# salto: mentre il coniglio avanza fa un piccolo balzo
+				var balzo := 0.0
+				if m.s.fase == "esito" and not anim.is_empty() and anim.arrivi.has(gi) and _punti_mostrati(gi) < int(m.s.gioc[gi].punti):
+					var tt := (_ora() - float(anim.arrivi[gi])) / SALTO
+					if tt >= 0:
+						balzo = -absf(sin(PI * fmod(tt, 1.0))) * 18.0
+				_coniglio(tb.position + Regole.PERCORSO[p] * sc + off + Vector2(0, balzo), 42 if balzo == 0.0 else 50, _colore(gi))
 	# giocatori
 	var y := 600.0
 	var h := minf(56.0 + maxf(0, get_size().y - 1080) / 10.0, (get_size().y - 10.0 - y) / maxf(1, m.n_gioc()))
@@ -865,17 +1097,12 @@ func _disegna_sinistra() -> void:
 		var r := Rect2(20, y, 580, h - 6)
 		var narr: bool = i == int(m.s.narr)
 		_box(r, Color(CREMA, 0.95) if not narr else ORO, INCHIOSTRO if narr else Color(ORO, 0.6), 3 if narr else 2, 12)
-		_coniglio(r.position + Vector2(28, r.size.y / 2), r.size.y * 0.8, _colore(i))
-		_scritta(Rect2(r.position + Vector2(56, 0), Vector2(250, r.size.y)), str(g.nome), f_grassetto, 28, INCHIOSTRO)
+		_coniglio(r.position + Vector2(24, r.size.y / 2), r.size.y * 0.75, _colore(i))
+		_ritratto(r.position + Vector2(70, r.size.y / 2), r.size.y * 0.4, _tex_gioc(i), _colore(i), str(g.nome).left(1))
+		_scritta(Rect2(r.position + Vector2(100, 0), Vector2(220, r.size.y)), str(g.nome), f_grassetto, 28, INCHIOSTRO)
 		var stato := _stato_giocatore(i)
-		_scritta(Rect2(r.position + Vector2(310, 0), Vector2(190, r.size.y)), stato, f_corsivo, 22, Color(INCHIOSTRO, 0.75), HORIZONTAL_ALIGNMENT_RIGHT)
-		_scritta(Rect2(r.end.x - 70, r.position.y, 60, r.size.y), str(g.punti), f_titolo, 34, INCHIOSTRO, HORIZONTAL_ALIGNMENT_RIGHT)
-		for sc_ in scritte:
-			if int(sc_.g) == i:
-				var t: float = _ora() - float(sc_.t0)
-				if t > 0 and t < 3.2:
-					var a := clampf(3.2 - t, 0, 1)
-					_scritta(Rect2(r.end.x - 170 + t * 8, r.position.y - t * 10, 90, r.size.y), sc_.testo, f_titolo, 38, Color(VERDE.darkened(0.2), a), HORIZONTAL_ALIGNMENT_RIGHT, 6, Color(1, 1, 1, a))
+		_scritta(Rect2(r.position + Vector2(325, 0), Vector2(175, r.size.y)), stato, f_corsivo, 22, Color(INCHIOSTRO, 0.75), HORIZONTAL_ALIGNMENT_RIGHT)
+		_scritta(Rect2(r.end.x - 70, r.position.y, 60, r.size.y), str(_punti_mostrati(i)), f_titolo, 34, INCHIOSTRO, HORIZONTAL_ALIGNMENT_RIGHT)
 		y += h
 
 func _stato_giocatore(i: int) -> String:
@@ -893,7 +1120,8 @@ func _stato_giocatore(i: int) -> String:
 				return "Narratore"
 			return "ha votato" if m.s.voti.has(str(i)) else "vota..."
 		"esito":
-			return ("Narratore " if narr else "") + ("+%d" % int(m.s.esito.punti[i]))
+			var pronto: bool = anim.is_empty() or _ora() >= float(anim.get("arrivi", {}).get(i, anim.get("fine", 0.0)))
+			return ("Narratore " if narr else "") + ("+%d" % int(m.s.esito.punti[i]) if pronto else "")
 	return t
 
 ## in alto: chi è il Narratore e il suo indizio, dentro il fumetto
@@ -902,7 +1130,8 @@ func _disegna_indizio() -> void:
 	var r := Rect2(620, 14, s.x - 640, 150)
 	draw_texture_rect(tex_fumetto, r, false)
 	var narr := int(m.s.narr)
-	_coniglio(r.position + Vector2(70, 66), 80, _colore(narr))
+	_ritratto(r.position + Vector2(74, 66), 50, _tex_gioc(narr), _colore(narr), m.nome(narr).left(1))
+	_coniglio(r.position + Vector2(112, 100), 40, _colore(narr))
 	if m.s.fase == "fine":
 		var v := m.vincitori()
 		var nn: Array = []
@@ -923,6 +1152,8 @@ func _disegna_indizio() -> void:
 			info = "Tutti tranne il Narratore scelgono dalla mano la carta che sta meglio con l'indizio" + (" (due carte a testa)" if m.carte_da_giocare() == 2 else "") + "."
 		"voto":
 			info = "Trovate la carta del Narratore! Non si può votare la propria." + (" Si può dare un secondo voto (facoltativo)." if m.voti_max() == 2 else "")
+		"esito" when not anim.is_empty() and _ora() < float(anim.rivela):
+			info = "Ecco i voti: ogni coniglio vola sulla carta scelta dal suo giocatore."
 		"esito":
 			match str(m.s.esito.caso):
 				"tutti":
@@ -966,7 +1197,8 @@ func _disegna_tavolo() -> void:
 		var t: Dictionary = m.s.tavolo[k]
 		var mia: bool = vota_qui and int(t.di) == li
 		var scelta: bool = k in sel
-		_carta(r, int(t.c), mia, scelta or (f == "esito" and k == cn), ORO if (f == "esito" and k == cn) else INCHIOSTRO)
+		var svela: bool = f == "esito" and (anim.is_empty() or _ora() >= float(anim.rivela))
+		_carta(r, int(t.c), mia, scelta or (svela and k == cn), ORO if (svela and k == cn) else INCHIOSTRO)
 		# numero della casella
 		var c := r.position + Vector2(0, 0)
 		draw_circle(c, 30, ORO_SCURO)
@@ -980,30 +1212,36 @@ func _disegna_tavolo() -> void:
 			var kk: int = k
 			_zona(Rect2(r.position + Vector2(0, 60), r.size - Vector2(0, 60)), func(): _tocca_voto(kk))
 		if f == "esito":
-			# di chi era e chi l'ha votata
-			var di := int(t.di)
-			var et := Rect2(r.position.x - 4, r.end.y + 8, r.size.x + 8, 40)
-			_box(et, ORO if k == cn else Color(CREMA, 0.95), INCHIOSTRO, 2, 10)
-			_coniglio(et.position + Vector2(22, 20), 32, _colore(di))
-			_scritta(Rect2(et.position + Vector2(40, 0), Vector2(et.size.x - 46, 40)), ("Narratore " if k == cn else "") + m.nome(di), f_grassetto, 24, INCHIOSTRO, HORIZONTAL_ALIGNMENT_CENTER)
-			var votanti: Array = []
-			for v in m.s.voti:
-				if k in m.s.voti[v]:
-					votanti.append(int(v))
-			var rg := clampf(r.size.x / 7.0, 14.0, 24.0)
-			var per_riga := maxi(1, int((r.size.x - 8) / (rg * 2 + 4)))
-			for j in votanti.size():
-				var gc := r.position + Vector2(rg + 6 + (j % per_riga) * (rg * 2 + 4), r.size.y - rg - 8 - (j / per_riga) * (rg * 2 + 4))
-				draw_circle(gc, rg, INCHIOSTRO)
-				draw_circle(gc, rg - 3, _colore(votanti[j]))
-				_coniglio(gc, rg * 1.25, Color(1, 1, 1, 0.9))
+			# di chi era (dopo i voti) e chi l'ha votata (i gettoni compaiono quando il coniglio arriva)
+			if svela:
+				var di := int(t.di)
+				var et := Rect2(r.position.x - 4, r.end.y + 8, r.size.x + 8, 40)
+				_box(et, ORO if k == cn else Color(CREMA, 0.95), INCHIOSTRO, 2, 10)
+				_coniglio(et.position + Vector2(22, 20), 32, _colore(di))
+				_scritta(Rect2(et.position + Vector2(40, 0), Vector2(et.size.x - 46, 40)), ("Narratore " if k == cn else "") + m.nome(di), f_grassetto, 24, INCHIOSTRO, HORIZONTAL_ALIGNMENT_CENTER)
+			var j := 0
+			for v in (anim.get("voli", []) if not anim.is_empty() else []):
+				if int(v.c) != k:
+					continue
+				if _ora() >= float(v.t) + VOLO:
+					var gt := _gettone(r, j)
+					_gettone_disegna(gt.c, gt.r, int(v.g))
+				j += 1
+			if anim.is_empty():
+				for vv in m.s.voti:
+					if k in m.s.voti[vv]:
+						var gt := _gettone(r, j)
+						_gettone_disegna(gt.c, gt.r, int(vv))
+						j += 1
+	if f == "esito" and not anim.is_empty():
+		_disegna_voli(geo)
 	if vota_qui:
 		var serve := 1
 		var ok := sel.size() >= serve and sel.size() <= m.voti_max()
 		var testo := "Vota la carta %s" % ", ".join(sel.map(func(x): return str(x + 1))) if ok else ("Tocca la carta che pensi sia del Narratore" + (" (anche due)" if m.voti_max() == 2 else ""))
 		_bottone(Rect2(bottoni.get_center().x - 340, bottoni.position.y, 680, 66), testo, _conferma_locale, VERDE if ok else GRIGIO, 30, ok)
 	if f == "esito" and not tutorial:
-		var rest := maxi(0, 30 - int(_ora() - esito_t))
+		var rest := mini(25, maxi(0, 25 - int(_ora() - float(anim.get("fine", esito_t)))))
 		_bottone(Rect2(bottoni.end.x - 400, bottoni.position.y, 390, 66), "Prossimo turno (%d)" % rest, _prossimo, ROSSO, 28)
 	elif f == "esito" and tutorial and tut_passo >= 99:
 		_bottone(Rect2(bottoni.end.x - 400, bottoni.position.y, 390, 66), "Prossimo turno", _prossimo, ROSSO, 28)

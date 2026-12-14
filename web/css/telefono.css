@@ -62,3 +62,8 @@ textarea.campo { resize: none; height: 84px; font-style: italic; }
 .consiglio { background: rgba(28,79,140,.55); border: 2px solid var(--blu); border-radius: 12px; padding: 8px 12px; font-size: 16px; margin: 10px 0; }
 @media (min-width: 560px) { .carte { grid-template-columns: repeat(3, 1fr); } }
 #zoom[hidden] { display: none; }
+
+.selfie { display: flex; width: 132px; height: 132px; margin: 4px auto 6px; border-radius: 50%; border: 4px solid var(--oro2); background: var(--oro); overflow: hidden; align-items: center; justify-content: center; text-align: center; font-family: 'Berkshire', serif; font-size: 20px; line-height: 1.1; color: var(--ink); cursor: pointer; }
+.selfie img, .mini-selfie img { width: 100%; height: 100%; object-fit: cover; }
+.mini-selfie { width: 42px; height: 42px; flex: none; border-radius: 50%; border: 2px solid var(--ink); background: var(--oro); overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 12px; cursor: pointer; }
+.ritr { width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--ink); object-fit: cover; flex: none; }

@@ -306,7 +306,7 @@ func vincitori() -> Array:
 func pubblico() -> Dictionary:
 	var gs: Array = []
 	for g in s.gioc:
-		gs.append({"nome": g.nome, "colore": g.colore, "tipo": g.tipo, "punti": g.punti, "ultimi": g.ultimi,
+		gs.append({"nome": g.nome, "colore": g.colore, "tipo": g.tipo, "punti": g.punti, "ultimi": g.ultimi, "pers": g.get("pers", 0),
 			"nm": g.mano.size(), "mano": g.mano if g.tipo != "ia" else []})
 	var tav: Array = []
 	for t in s.tavolo:

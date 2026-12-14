@@ -13,6 +13,7 @@ const MAX = 8;
 let rete = null;
 let codice = (q.get('s') || '').toUpperCase();
 let nome = carica('dixit_nome');
+let foto = carica('dixit_foto');
 let posto = -1;
 let stato = null;
 let scheda = 'io';
@@ -38,15 +39,40 @@ function disegnaIngresso() {
   <div class="logo">Dixit</div>
   <div class="motto">Un'immagine vale più di mille parole</div>
   <div class="foglio">
+    <label class="selfie" id="selfie">
+      ${foto ? `<img src="${foto}" alt="">` : '<span>Fatti un<br>selfie</span>'}
+      <input type="file" accept="image/*" capture="user" id="scatto" hidden>
+    </label>
+    <div class="piccolo" style="text-align:center">${foto ? 'Tocca la foto per rifarla' : 'La tua faccia comparirà sul tavolo (facoltativo)'}</div>
     <input id="nome" class="campo" maxlength="14" placeholder="Il tuo nome" value="${esc(nome)}" autocomplete="off">
     <input id="codice" class="campo codice" maxlength="4" placeholder="CODICE" value="${esc(codice)}" autocomplete="off" autocapitalize="characters">
     <button id="entra" class="bottone verde">Entra al tavolo</button>
     <div class="errore">${esc(errore)}</div>
     <div class="piccolo">Il codice di 4 lettere è sul tabellone (la TV), sotto il QR code.</div>
   </div>`;
+  document.getElementById('scatto').addEventListener('change', (e) => scatta(e.target.files[0], disegnaIngresso));
   document.getElementById('nome').addEventListener('input', (e) => { nome = e.target.value; });
   document.getElementById('codice').addEventListener('input', (e) => { codice = e.target.value.toUpperCase(); });
   document.getElementById('entra').addEventListener('click', () => entra());
+}
+
+// il selfie: ritagliato quadrato e rimpicciolito (160 pixel, JPEG) per stare nella stanza
+async function scatta(file, poi) {
+  if (!file) return;
+  try {
+    const url = URL.createObjectURL(file);
+    const im = new Image();
+    await new Promise((ok, ko) => { im.onload = ok; im.onerror = ko; im.src = url; });
+    const lato = Math.min(im.naturalWidth, im.naturalHeight);
+    const c = document.createElement('canvas');
+    c.width = c.height = 160;
+    c.getContext('2d').drawImage(im, (im.naturalWidth - lato) / 2, (im.naturalHeight - lato) / 2, lato, lato, 0, 0, 160, 160);
+    foto = c.toDataURL('image/jpeg', 0.75);
+    URL.revokeObjectURL(url);
+    salva('dixit_foto', foto);
+    if (posto >= 0 && rete) rete.set(`${RADICE}/${codice}/seats/${posto}/foto`, foto).catch(() => {});
+  } catch (e) { errore = 'Non riesco a leggere la foto.'; }
+  poi();
 }
 
 async function entra() {
@@ -67,6 +93,7 @@ async function entra() {
     let mio = -1;
     for (const [k, v] of Object.entries(seats)) if (v && v.uid === rete.uid) mio = Number(k);
     const dati = { uid: rete.uid, name: nome };
+    if (foto) dati.foto = foto;
     if (mio >= 0) await rete.set(`${RADICE}/${codice}/seats/${mio}`, dati);
     else {
       for (let i = 0; i < MAX && mio < 0; i++) {
@@ -188,7 +215,7 @@ function disegna() {
     return;
   }
   const g = s.gioc[me];
-  h += `<div class="testa">${coniglio(col(g))}<span class="nome">${esc(g.nome)}</span><span class="punti">${g.punti}</span></div>`;
+  h += `<div class="testa">${coniglio(col(g))}<label class="mini-selfie">${foto ? `<img src="${foto}" alt="">` : '<span>foto</span>'}<input type="file" accept="image/*" capture="user" id="scatto2" hidden></label><span class="nome">${esc(g.nome)}</span><span class="punti">${g.punti}</span></div>`;
   h += `<div class="schede"><button data-s="io" class="${scheda === 'io' ? 'su' : ''}">Carte</button><button data-s="tavolo" class="${scheda === 'tavolo' ? 'su' : ''}">Tavolo</button><button data-s="regole" class="${scheda === 'regole' ? 'su' : ''}">Aiuto</button></div>`;
   const narr = s.gioc[s.narr];
   if (s.fase !== 'fine') {
@@ -292,7 +319,8 @@ function vistaTavolo(s, me) {
     if (s.fase === 'voto' && i !== s.narr) st = s.votato.includes(String(i)) ? 'ha votato' : 'vota...';
     if (i === s.narr) st = 'Narratore';
     if (s.fase === 'esito') st = `+${s.esito.punti[i]}`;
-    h += `<div class="riga ${i === s.narr ? 'narr' : ''}">${coniglio(col(g))}<span class="n">${esc(g.nome)}${i === me ? ' (tu)' : ''}</span><span class="s">${st}</span><span class="p">${g.punti}</span></div>`;
+    const vis = g.tipo === 'ia' ? `<img class="ritr" src="img/ritratti/${(g.pers || 0) % 8}.webp" alt="">` : (i === me && foto ? `<img class="ritr" src="${foto}" alt="">` : '');
+    h += `<div class="riga ${i === s.narr ? 'narr' : ''}">${coniglio(col(g))}${vis}<span class="n">${esc(g.nome)}${i === me ? ' (tu)' : ''}</span><span class="s">${st}</span><span class="p">${g.punti}</span></div>`;
   });
   h += '</div>';
   h += '<div class="lista diario">';
@@ -314,6 +342,7 @@ function vistaAiuto(s) {
 }
 
 function collega(s, me) {
+  document.getElementById('scatto2')?.addEventListener('change', (e) => scatta(e.target.files[0], disegna));
   app.querySelectorAll('[data-s]').forEach((b) => { b.onclick = () => { scheda = b.dataset.s; disegna(); }; });
   app.querySelectorAll('[data-z]').forEach((b) => {
     b.onclick = (ev) => { ev.stopPropagation(); zoomEl.innerHTML = `<img src="${fileCarta(Number(b.dataset.z))}" alt="">`; zoomEl.hidden = false; };
