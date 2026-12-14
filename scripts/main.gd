@@ -366,26 +366,31 @@ func _sag_gioc(i: int) -> int:
 		return -1
 	return int(posti.get(int(mappa_posti.get(i, -1)), {}).get("sag", -1))
 
-## selfie dentro la sagoma «volto bucato»: prima la foto nel buco, poi la sagoma sopra (in un riquadro tondeggiante)
+## selfie dentro la sagoma «volto bucato», ritagliati in un cerchio: prima la foto nel buco, poi la sagoma sopra
 func _sagoma(c: Vector2, raggio: float, foto: Texture2D, sag: int, col: Color) -> void:
+	draw_circle(c, raggio + 4, INCHIOSTRO)
+	draw_circle(c, raggio + 2, col)
+	draw_circle(c, raggio, Color(CREMA))
 	var r := Rect2(c - Vector2(raggio, raggio), Vector2(raggio, raggio) * 2)
-	_box(r.grow(4), INCHIOSTRO, Color.TRANSPARENT, 0, int(raggio * 0.35))
-	_box(r.grow(2), col, Color.TRANSPARENT, 0, int(raggio * 0.32))
-	var ts := _t("img/sagome/%d.webp" % sag)
-	if sag < buchi.size() and buchi[sag] is Array:
+	var punti := PackedVector2Array()
+	for k in 48:
+		var a := TAU * k / 48.0
+		punti.append(c + Vector2(cos(a), sin(a)) * raggio)
+	if foto and sag < buchi.size() and buchi[sag] is Array:
 		var b: Array = buchi[sag]
 		var hr := Rect2(r.position + Vector2(b[0], b[1]) * r.size.x, Vector2(b[2], b[3]) * r.size.x)
-		draw_rect(hr, Color(CREMA))
-		if foto:
-			# la foto copre tutto il buco (si allarga sul lato più lungo), tenuta dentro il riquadro
-			var lato := maxf(hr.size.x, hr.size.y) * 1.08
-			var fr := Rect2(hr.get_center() - Vector2(lato, lato) / 2, Vector2(lato, lato))
-			var dentro := fr.intersection(r)
-			if dentro.size.x > 0 and dentro.size.y > 0:
-				var src := Rect2((dentro.position - fr.position) / lato * foto.get_width(), dentro.size / lato * foto.get_width())
-				draw_texture_rect_region(foto, dentro, src)
+		var lato := maxf(hr.size.x, hr.size.y) * 1.08
+		var fr := Rect2(hr.get_center() - Vector2(lato, lato) / 2, Vector2(lato, lato))
+		var uv := PackedVector2Array()
+		for p in punti:
+			uv.append(((p - fr.position) / fr.size).clamp(Vector2.ZERO, Vector2.ONE))
+		draw_colored_polygon(punti, Color.WHITE, uv, foto)
+	var ts := _t("img/sagome/%d.webp" % sag)
 	if ts:
-		draw_texture_rect(ts, r, false)
+		var uv2 := PackedVector2Array()
+		for p in punti:
+			uv2.append((p - r.position) / r.size)
+		draw_colored_polygon(punti, Color.WHITE, uv2, ts)
 
 ## ritratto rotondo con il bordo del colore del giocatore (senza ritratto: un cerchio con l'iniziale)
 func _ritratto(c: Vector2, raggio: float, t: Texture2D, col: Color, iniziale := "") -> void:
@@ -1135,12 +1140,17 @@ func _disegna_sinistra() -> void:
 		var r := Rect2(20, y, 580, h - 6)
 		var narr: bool = i == int(m.s.narr)
 		_box(r, Color(CREMA, 0.95) if not narr else ORO, INCHIOSTRO if narr else Color(ORO, 0.6), 3 if narr else 2, 12)
-		_coniglio(r.position + Vector2(24, r.size.y / 2), r.size.y * 0.75, _colore(i))
+		# coniglio, ritratto e nome in fila, misurati sull'altezza della riga (niente sovrapposizioni)
+		var hc := r.size.y * 0.75
+		_coniglio(r.position + Vector2(8 + hc * 0.4, r.size.y / 2), hc, _colore(i))
+		var rr := r.size.y * 0.42
+		var cx := 8 + hc * 0.8 + 10 + rr
 		if _sag_gioc(i) >= 0:
-			_sagoma(r.position + Vector2(70, r.size.y / 2), r.size.y * 0.44, _tex_gioc(i), _sag_gioc(i), _colore(i))
+			_sagoma(r.position + Vector2(cx, r.size.y / 2), rr, _tex_gioc(i), _sag_gioc(i), _colore(i))
 		else:
-			_ritratto(r.position + Vector2(70, r.size.y / 2), r.size.y * 0.4, _tex_gioc(i), _colore(i), str(g.nome).left(1))
-		_scritta(Rect2(r.position + Vector2(100, 0), Vector2(220, r.size.y)), str(g.nome), f_grassetto, 28, INCHIOSTRO)
+			_ritratto(r.position + Vector2(cx, r.size.y / 2), rr, _tex_gioc(i), _colore(i), str(g.nome).left(1))
+		var xn := cx + rr + 14
+		_scritta(Rect2(r.position + Vector2(xn, 0), Vector2(320 - xn, r.size.y)), str(g.nome), f_grassetto, 28, INCHIOSTRO)
 		var stato := _stato_giocatore(i)
 		_scritta(Rect2(r.position + Vector2(325, 0), Vector2(175, r.size.y)), stato, f_corsivo, 22, Color(INCHIOSTRO, 0.75), HORIZONTAL_ALIGNMENT_RIGHT)
 		_scritta(Rect2(r.end.x - 70, r.position.y, 60, r.size.y), str(_punti_mostrati(i)), f_titolo, 34, INCHIOSTRO, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -1268,8 +1278,19 @@ func _disegna_tavolo() -> void:
 				if int(v.c) != k:
 					continue
 				if _ora() >= float(v.t) + VOLO:
-					var gt := _gettone(r, j)
-					_gettone_disegna(gt.c, gt.r, int(v.g))
+					# appena arrivato il coniglio resta con il nome del giocatore; il nome sparisce quando
+					# tornano i punti (allora resta solo il gettone colorato)
+					var via_nome := float(anim.arrivi.get(int(v.g), float(anim.rivela) + 1.4))
+					if _ora() < via_nome:
+						var hp := clampf(r.size.y / 9.0, 22.0, 30.0)
+						var pr := Rect2(r.position.x + 6, r.end.y - 8 - (j + 1) * (hp + 3), r.size.x - 12, hp)
+						_box(pr, Color(CREMA, 0.95), _colore(int(v.g)), 3, int(hp / 2))
+						draw_circle(pr.position + Vector2(hp / 2, hp / 2), hp / 2 - 1, _colore(int(v.g)))
+						_coniglio(pr.position + Vector2(hp / 2, hp / 2), hp * 0.8, Color(1, 1, 1, 0.95))
+						_scritta(Rect2(pr.position + Vector2(hp + 4, 0), Vector2(pr.size.x - hp - 10, hp)), m.nome(int(v.g)), f_grassetto, int(hp * 0.7), INCHIOSTRO)
+					else:
+						var gt := _gettone(r, j)
+						_gettone_disegna(gt.c, gt.r, int(v.g))
 				j += 1
 			if anim.is_empty():
 				for vv in m.s.voti:

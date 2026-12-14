@@ -76,3 +76,5 @@ textarea.campo { resize: none; height: 84px; font-style: italic; }
 .sag { border: 2px solid var(--oro2); border-radius: 10px; background: #fff; padding: 2px; font: inherit; font-size: 12px; font-weight: 700; color: var(--ink); display: flex; flex-direction: column; align-items: center; min-height: 70px; justify-content: center; }
 .sag img { width: 100%; aspect-ratio: 1; border-radius: 8px; }
 .sag.su { border-color: var(--rosso); box-shadow: 0 0 0 3px var(--rosso); }
+.volto { border-radius: 50% !important; }
+.selfie.con-sagoma { border-radius: 50%; }

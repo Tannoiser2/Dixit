@@ -50,6 +50,18 @@ const col = (g) => COLORI[(g?.colore ?? 0) % 8];
 const coniglio = (c) => `<span class="coniglio" style="background:${c}"></span>`;
 
 // ---------------------------------------------------------------- ingresso
+// scelta del costume: griglia di sagome
+function grigliaSagome() {
+  return `<div class="sagome">
+      <button class="sag ${sag < 0 ? 'su' : ''}" data-sag="-1"><span>Nessuno</span></button>
+      ${NOMI_SAGOME.map((n, k) => `<button class="sag ${sag === k ? 'su' : ''}" data-sag="${k}"><img src="img/sagome/${k}.webp" alt=""><span>${n}</span></button>`).join('')}
+    </div>`;
+}
+function aggiornaAspetto() {
+  if (posto < 0 || !rete) return;
+  rete.set(`${RADICE}/${codice}/seats/${posto}/sag`, sag >= 0 ? sag : null).catch(() => {});
+}
+
 function disegnaIngresso() {
   app.innerHTML = `
   <div class="logo">Dixit</div>
@@ -61,10 +73,7 @@ function disegnaIngresso() {
     </label>
     <div class="piccolo" style="text-align:center">${foto ? 'Tocca la foto per rifarla' : 'La tua faccia comparirà sul tavolo (facoltativo)'}</div>
     <div class="piccolo" style="text-align:center;margin-top:8px">Vuoi un costume? La tua faccia andrà al posto del volto:</div>
-    <div class="sagome">
-      <button class="sag ${sag < 0 ? 'su' : ''}" data-sag="-1"><span>Nessuno</span></button>
-      ${NOMI_SAGOME.map((n, k) => `<button class="sag ${sag === k ? 'su' : ''}" data-sag="${k}"><img src="img/sagome/${k}.webp" alt=""><span>${n}</span></button>`).join('')}
-    </div>
+    ${grigliaSagome()}
     <input id="nome" class="campo" maxlength="14" placeholder="Il tuo nome" value="${esc(nome)}" autocomplete="off">
     <input id="codice" class="campo codice" maxlength="4" placeholder="CODICE" value="${esc(codice)}" autocomplete="off" autocapitalize="characters">
     <button id="entra" class="bottone verde">Entra al tavolo</button>
@@ -232,9 +241,14 @@ function disegna() {
     h += `<div class="logo" style="font-size:60px">Dixit</div>`;
     h += `<div class="foglio"><div class="attesa">Ciao <b>${esc(nome)}</b>, sei al tavolo <b>${esc(codice)}</b>.<br>Aspetta che la partita cominci sul tabellone.</div>`;
     if (s?.posti?.length) h += `<div class="piccolo">Al tavolo con i telefoni: ${s.posti.map(esc).join(', ')}</div>`;
+    h += `<div class="piccolo" style="text-align:center;margin-top:12px">Intanto puoi cambiare il tuo aspetto: tocca la foto per rifarla, oppure scegli un costume.</div>
+      <label class="selfie ${sag >= 0 ? 'con-sagoma' : ''}" id="selfie">${foto || sag >= 0 ? volto(150) : '<span>Fatti un<br>selfie</span>'}<input type="file" accept="image/*" capture="user" id="scatto" hidden></label>
+      ${grigliaSagome()}`;
     h += `<button class="bottone grigio" id="lascia">Lascia il tavolo</button></div>`;
     app.innerHTML = h;
     document.getElementById('lascia').onclick = lascia;
+    document.getElementById('scatto').addEventListener('change', (e) => scatta(e.target.files[0], disegna));
+    app.querySelectorAll('[data-sag]').forEach((b) => { b.onclick = () => { sag = Number(b.dataset.sag); salva('dixit_sagoma', String(sag)); aggiornaAspetto(); disegna(); }; });
     return;
   }
   const g = s.gioc[me];
@@ -412,4 +426,4 @@ function collega(s, me) {
 zoomEl.addEventListener('click', () => { zoomEl.hidden = true; });
 
 // rientro automatico dopo una ricarica della pagina
-if (codice && nome) entra(); else disegnaIngresso();
+if (codice && nome && carica('dixit_stanza') === codice) entra(); else disegnaIngresso();
