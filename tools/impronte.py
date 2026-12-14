@@ -165,9 +165,7 @@ def main():
         with torch.no_grad():
             for b in range(0, len(lista), 256):
                 parte = lista[b:b + 256]
-                e1 = m.encode_text(tok(parte)).float().numpy()
-                e2 = m.encode_text(tok([f"un'illustrazione che evoca {w}" for w in parte])).float().numpy()
-                out.append(norm(norm(e1) + norm(e2)))
+                out.append(norm(m.encode_text(tok(parte)).float().numpy()))
                 if b % 2560 == 0:
                     print('testi', b, '/', len(lista), flush=True)
         return np.concatenate(out)

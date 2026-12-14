@@ -13,6 +13,7 @@ func _init() -> void:
 	var errori := 0
 	var narr_tot := 0.0
 	var narr_n := 0
+	var casi := {}
 	for p in partite:
 		var n := 3 + p % 6
 		var gs: Array = []
@@ -30,6 +31,8 @@ func _init() -> void:
 					var g: Dictionary = m.s.gioc[m.s.narr]
 					var d := IA.narra(g.mano, Regole.PERSONAGGI[g.pers], rng)
 					e = m.narra(d.carta, d.indizio)
+					if p < 2:
+						print("   ", Regole.file_carta(d.carta), " -> ", d.indizio)
 				"carte":
 					for i in m.mancano():
 						var g: Dictionary = m.s.gioc[i]
@@ -44,6 +47,7 @@ func _init() -> void:
 						if e != "":
 							break
 				"esito":
+					casi[m.s.esito.caso] = casi.get(m.s.esito.caso, 0) + 1
 					if m.s.esito.caso == "alcuni":
 						narr_tot += 1
 					narr_n += 1
@@ -69,6 +73,7 @@ func _init() -> void:
 			print("ERRORE: partita bloccata")
 			errori += 1
 	print("Narratore a segno (alcuni ma non tutti): %.0f%%" % (100.0 * narr_tot / maxf(1, narr_n)))
+	print("esiti: ", casi)
 	print("vittorie: ", vittorie)
 	print("errori: ", errori)
 	quit(1 if errori else 0)

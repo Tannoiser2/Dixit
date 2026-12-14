@@ -55,6 +55,7 @@ var zoom_azione := Callable()
 var esito_t := 0.0
 var scritte: Array = []           # punti che volano: {testo, pos, t0, col}
 var err_tel: Dictionary = {}
+var sug_tel: Dictionary = {}
 var campo: LineEdit
 var campo_nome: LineEdit
 var campo_nome_i := -1
@@ -268,6 +269,11 @@ func _azione_telefono(p: int, k: String, v: String) -> void:
 		"ia":
 			_decide_ia(g)
 			return
+		"sug":
+			if m.s.fase == "narratore" and g == int(m.s.narr):
+				var dd := IA.narra(m.s.gioc[g].mano, {"lett": 0.5, "cura": 1.0}, rng, _indizi_usati())
+				sug_tel = {"p": g, "c": int(dd.carta), "t": str(dd.indizio), "n": Time.get_ticks_msec()}
+			return
 	if e != "":
 		err_tel = {"p": g, "msg": e, "n": Time.get_ticks_msec()}
 	else:
@@ -285,6 +291,7 @@ func _pubblica() -> void:
 	for i in d.gioc.size():
 		d.gioc[i]["s"] = int(mappa_posti.get(i, -1))
 	d["err"] = err_tel
+	d["sug"] = sug_tel
 	d["codice"] = codice
 	d["mazzi"] = m.s.opz.mazzi
 	rete.stato(d)
@@ -402,11 +409,16 @@ func _dopo_azione() -> void:
 				scritte.append({"testo": "+%d" % pt, "g": i, "t0": _ora() + 0.6})
 	if m.s.fase != "esito":
 		esito_t = 0.0
-	if m.s.fase == "voto":
-		var ids: Array = []
-		for t in m.s.tavolo:
-			ids.append(t.c)
-		_precarica(ids)
+	# le carte si scaricano in anticipo: quelle già calate (coperte) e le mani di chi gioca qui
+	var ids: Array = []
+	for k in m.s.giocate:
+		ids.append_array(m.s.giocate[k])
+	for t in m.s.tavolo:
+		ids.append(t.c)
+	for g in m.s.gioc:
+		if g.tipo == "schermo":
+			ids.append_array(g.mano)
+	_precarica(ids)
 	if m.s.fase == "fine":
 		rete.suono("vittoria")
 	# la tendina si riabbassa quando il giocatore su questo schermo ha finito

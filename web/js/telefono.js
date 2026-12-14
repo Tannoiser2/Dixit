@@ -23,6 +23,7 @@ let sel = [];
 let indizio = '';
 let selFase = '';
 let ultimoErr = 0;
+let ultimoSug = 0;
 let inviato = '';
 
 function carica(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
@@ -147,6 +148,7 @@ function avvisi(prima, s) {
   if (chiave !== selFase) { sel = []; selFase = chiave; inviato = ''; }
   if (devoAgire(s, me) && !devoAgire(prima, me)) { suona('tocca'); try { navigator.vibrate?.(200); } catch (e) { /* ok */ } }
   if (s.err && s.err.p === me && s.err.n !== ultimoErr) { ultimoErr = s.err.n; errore = s.err.msg; inviato = ''; }
+  if (s.sug && s.sug.p === me && s.sug.n !== ultimoSug && s.fase === 'narratore') { ultimoSug = s.sug.n; sel = [s.sug.c]; indizio = s.sug.t; }
 }
 
 function invia(k, v) {
@@ -212,6 +214,7 @@ function vistaIo(s, me) {
     h += `<div class="carte">${mano.map((c) => carta(c, { cls: sel.includes(c) ? 'scelta' : '', azione: `m${c}` })).join('')}</div>`;
     h += `<textarea id="indizio" class="campo" maxlength="80" placeholder="L'indizio: una parola, una frase, un titolo...">${esc(indizio)}</textarea>`;
     h += `<button class="bottone verde" id="ok" ${sel.length === 1 && indizio.trim() && !giaInviato ? '' : 'disabled'}>Racconta</button>`;
+    h += `<button class="bottone blu" id="sug" style="font-size:18px">Suggerimento dell'IA</button>`;
     h += `<div class="consiglio">Né troppo facile né troppo difficile: se trovano la tua carta tutti o nessuno, resti a zero. Evoca un'emozione, un ricordo, un film, un proverbio.</div>`;
   } else if (s.fase === 'carte' && s.narr !== me && !s.giocato.includes(String(me)) && !giaInviato) {
     const n = s.cp;
@@ -295,7 +298,7 @@ function vistaTavolo(s, me) {
   h += '<div class="lista diario">';
   const righe = (s.diario || []).slice(-14);
   let t = -1; let pari = false;
-  for (const d of righe) { if (d.t !== t) { t = d.t; pari = !pari; } h += `<div class="${pari ? 'pari' : ''}"><b>Turno ${d.t}</b> ${esc(d.x)}</div>`; }
+  for (const d of righe) { if (d.t !== t) { t = d.t; pari = !pari; } h += `<div class="${pari ? 'pari' : ''}">${d.x.startsWith('Turno') ? '' : `<b>Turno ${d.t}</b> `}${esc(d.x)}</div>`; }
   h += '</div>';
   h += `<button class="bottone grigio" id="lascia">Lascia il tavolo</button>`;
   return h;
@@ -344,6 +347,8 @@ function collega(s, me) {
       else if (s.fase === 'voto') invia('vot', { v: sel });
     };
   }
+  const sg = document.getElementById('sug');
+  if (sg) sg.onclick = () => { if (!rete) return; rete.push(`${RADICE}/${codice}/acts`, { s: posto, k: 'sug', v: '{}' }); suona('click'); };
   const ia = document.getElementById('ia');
   if (ia) ia.onclick = () => invia('ia', {});
   const av = document.getElementById('avanti');

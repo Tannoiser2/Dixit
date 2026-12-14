@@ -170,7 +170,7 @@ static func somiglianza(v: PackedFloat32Array, carta: int) -> float:
 # ------------------------------------------------------------------ decisioni
 ## temperatura delle scelte: più il personaggio è attento, meno sbaglia per distrazione
 static func _temp(pers: Dictionary) -> float:
-	return lerpf(0.9, 0.35, float(pers.get("cura", 0.6)))
+	return lerpf(1.6, 0.8, float(pers.get("cura", 0.6)))
 
 static func _scegli_pesata(valori: Array, temp: float, rng: RandomNumberGenerator) -> int:
 	if valori.is_empty():
@@ -200,10 +200,10 @@ static func narra(mano: Array, pers: Dictionary, rng: RandomNumberGenerator, usa
 			for x in indizi[c]:
 				if str(x[0]) in usati:
 					continue
-				# x = [indizio, punti attesi, probabilità che un giocatore lo trovi]
-				# un carattere letterale preferisce indizi più facili, uno poetico più difficili
-				var bersaglio := lerpf(0.35, 0.6, lett)
-				var val := float(x[1]) - 1.2 * absf(float(x[2]) - bersaglio)
+				# x = [indizio, forza del legame con la carta, probabilità che un giocatore la trovi]
+				# un carattere letterale sceglie legami più forti (indizi più facili), uno poetico più deboli
+				var bersaglio := lerpf(2.2, 3.2, lett)
+				var val := -absf(float(x[1]) - bersaglio)
 				cand.append([val, c, str(x[0])])
 	if cand.is_empty():
 		var c: int = int(mano[rng.randi_range(0, mano.size() - 1)])
@@ -212,7 +212,7 @@ static func narra(mano: Array, pers: Dictionary, rng: RandomNumberGenerator, usa
 	var vals: Array = []
 	for x in cand:
 		vals.append(x[0])
-	var k := _scegli_pesata(vals, 0.08 * (1.2 - float(pers.get("cura", 0.6))), rng)
+	var k := _scegli_pesata(vals, 0.35 * (1.2 - float(pers.get("cura", 0.6))), rng)
 	var ind: String = cand[k][2]
 	return {"carta": cand[k][1], "indizio": ind.substr(0, 1).to_upper() + ind.substr(1)}
 
@@ -271,8 +271,8 @@ static func vota(tavolo: Array, proprie: Array, indizio: String, stile: float, v
 		return []
 	var vals: Array = []
 	for k in lib:
-		vals.append(log(maxf(p[k], 1e-6)) * _temp(pers) * 3.0)
-	var i := _scegli_pesata(vals, _temp(pers), rng)
+		vals.append(log(maxf(p[k], 1e-6)))
+	var i := _scegli_pesata(vals, 1.0, rng)
 	var r: Array = [lib[i]]
 	if voti_max >= 2:
 		# il secondo voto rinuncia al punto in più del voto singolo: conviene solo se la seconda carta è quasi alla pari
