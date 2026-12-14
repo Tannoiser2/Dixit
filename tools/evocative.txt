@@ -1,0 +1,334 @@
+# Parole evocative (emozioni, atmosfere, concetti, archetipi) che un buon Narratore di Dixit usa volentieri.
+# tools/aggiungi_parole.py le aggiunge al vocabolario; tools/indizi.py le preferisce per i personaggi poetici.
+solitudine
+nostalgia
+malinconia
+attesa
+speranza
+libertà
+prigione
+segreto
+inganno
+illusione
+destino
+rinascita
+fuga
+equilibrio
+caos
+armonia
+silenzio
+eco
+ombra
+riflesso
+specchio
+sogno
+incubo
+risveglio
+ricordo
+oblio
+infanzia
+vecchiaia
+eternità
+infinito
+abisso
+vertigine
+leggerezza
+pesantezza
+fragilità
+coraggio
+paura
+timidezza
+curiosità
+meraviglia
+stupore
+gioia
+tristezza
+rabbia
+gelosia
+invidia
+orgoglio
+vergogna
+tenerezza
+amicizia
+amore
+passione
+tradimento
+perdono
+vendetta
+giustizia
+potere
+ambizione
+avidità
+generosità
+sacrificio
+pazienza
+fretta
+lentezza
+noia
+follia
+saggezza
+ingenuità
+innocenza
+malizia
+astuzia
+mistero
+enigma
+indizio
+labirinto
+viaggio
+partenza
+ritorno
+addio
+benvenuto
+casa
+radici
+confine
+orizzonte
+frontiera
+soglia
+passaggio
+trasformazione
+metamorfosi
+crescita
+cambiamento
+rivoluzione
+ribellione
+obbedienza
+disciplina
+libertà di parola
+fantasia
+immaginazione
+creatività
+ispirazione
+genio
+talento
+fortuna
+sfortuna
+caso
+scelta
+dilemma
+bivio
+tentazione
+peccato
+paradiso
+inferno
+purgatorio
+limbo
+miraggio
+utopia
+nostalgia di casa
+lontananza
+vicinanza
+distanza
+nascondino
+scoperta
+esplorazione
+avventura
+eroismo
+codardia
+sconfitta
+vittoria
+rivincita
+competizione
+sfida
+gioco
+scherzo
+ironia
+sarcasmo
+paradosso
+contrasto
+dualità
+gemelli
+opposti
+anima gemella
+solitario
+isolamento
+comunità
+famiglia
+eredità
+tradizione
+rito
+cerimonia
+festa
+celebrazione
+lutto
+rimpianto
+rimorso
+nostalgico
+sognatore
+viaggiatore
+esploratore
+guardiano
+custode
+prigioniero
+fuggitivo
+ribelle
+sovrano
+servo
+maestro
+allievo
+creatore
+creatura
+mostro interiore
+lato oscuro
+luce interiore
+anima
+spirito
+fantasma
+presagio
+profezia
+oracolo
+magia
+incantesimo
+alchimia
+miracolo
+apparenza
+verità
+menzogna
+maschera
+travestimento
+identità
+anonimato
+fama
+gloria
+vanità
+umiltà
+semplicità
+complessità
+ordine
+disordine
+simmetria
+ritmo
+melodia
+dissonanza
+sinfonia
+danza
+equilibrista
+funambolo
+acrobazia
+precipizio
+caduta
+salita
+ascesa
+volo
+naufragio
+deriva
+approdo
+rifugio
+nido
+tana
+bozzolo
+germoglio
+fioritura
+appassire
+autunno della vita
+primavera
+inverno
+estate
+tramonto
+alba
+crepuscolo
+mezzanotte
+eclissi
+stagioni
+tempo
+attimo
+eternamente
+per sempre
+mai più
+ancora una volta
+di nuovo
+altrove
+nessun luogo
+ovunque
+dentro di me
+oltre
+al di là
+sottosopra
+capovolto
+rovesciato
+in bilico
+sospeso
+leggero come una piuma
+pesante come un macigno
+fuori posto
+fuori tempo
+controcorrente
+il mondo è piccolo
+il tempo è relativo
+la fine è vicina
+nuovo inizio
+seconda possibilità
+ultima occasione
+punto di non ritorno
+filo sottile
+nodo
+legame
+catena
+chiave
+serratura
+porta chiusa
+finestra aperta
+ponte
+muro
+barriera
+abbraccio
+carezza
+bacio
+lacrima
+sorriso
+risata
+sospiro
+grido
+sussurro
+segreto di famiglia
+confidenza
+promessa
+giuramento
+patto
+desiderio
+capriccio
+ossessione
+collezione
+accumulo
+vuoto
+pieno
+nulla
+tutto
+abbondanza
+carestia
+fame
+sete
+sazietà
+riposo
+fatica
+lavoro
+vacanza
+evasione
+routine
+abitudine
+rivelazione
+epifania
+intuizione
+dubbio
+certezza
+fede
+superstizione
+coincidenza
+sincronia
+caos calmo
+quiete
+tempesta interiore
+pace
+guerra
+tregua
+diplomazia
+alleanza
+rivalità
+gelosia tra fratelli
+complicità
+solidarietà
+indifferenza
+empatia
+egoismo
+altruismo

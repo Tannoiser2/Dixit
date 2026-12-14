@@ -47,7 +47,8 @@ ne esce una «impronta» numerica per ogni carta e per ~17.000 parole e frasi (`
 indizio sta bene con una carta è il prodotto scalare delle impronte: niente server, funziona anche offline.
 
 Strategie (dai consigli dei giocatori esperti):
-- **Narratore**: per ogni carta sono già calcolati gli indizi migliori simulando migliaia di tavoli (le esche degli
+- **Narratore**: oltre alle parole comuni ha ~330 parole evocative (`tools/evocative.txt`: nostalgia, attesa, dualità…)
+  e ~270 proverbi e titoli (`tools/frasi.txt`); per ogni carta sono già calcolati gli indizi migliori simulando migliaia di tavoli (le esche degli
   altri sono la migliore di 6 carte a caso); si sceglie l'indizio con la miglior speranza di punti, cioè trovato da
   alcuni ma non da tutti. I personaggi poetici puntano a indizi più difficili, quelli letterali a indizi più facili.
 - **Esca**: la carta della mano più vicina all'indizio, per attirare voti.

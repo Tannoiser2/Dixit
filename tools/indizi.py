@@ -31,22 +31,30 @@ def main():
     T = np.fromfile(os.path.join(D, 'parole.bin'), np.int8).reshape(-1, d) / info['scala_parole']
     V = json.load(open(os.path.join(D, 'parole.json'), encoding='utf-8'))
     frasi = set(l.strip() for l in open(os.path.join(R, 'tools', 'frasi.txt'), encoding='utf-8') if l.strip() and not l.startswith('#'))
-    ok = []
+    evoc = set(l.strip().lower() for l in open(os.path.join(R, 'tools', 'evocative.txt'), encoding='utf-8') if l.strip() and not l.startswith('#'))
+    ok, tipo = [], []
     for i, w in enumerate(V):
         if w in BANDITE:
             continue
         if w in frasi:
-            ok.append(i)
-        elif re.fullmatch(r'[a-zàèéìòù]{4,}', w):
+            ok.append(i); tipo.append(2)
+        elif w in evoc:
+            ok.append(i); tipo.append(1)
+        elif i < 5000 and re.fullmatch(r'[a-zàèéìòù]{4,}', w):
             syn = wn.synsets(w, lang='ita')
-            if any(s.pos() in 'nas' for s in syn):
-                ok.append(i)
-    print('indizi possibili', len(ok), 'su', len(V))
+            if any(s_.pos() in 'nas' for s_ in syn):
+                ok.append(i); tipo.append(0)
+    tipo = np.array(tipo)
+    print('indizi possibili', len(ok), '(evocativi', int((tipo == 1).sum()), 'frasi', int((tipo == 2).sum()), ')')
     S = T[ok] @ C.T
     Z = (S - S.mean(1, keepdims=True)) / S.std(1, keepdims=True)
-    # probabilità che un giocatore trovi la carta (4 giocatori che cercano, esche = migliore di 6 carte a caso)
+    # quanto è «astratta» una parola: le parole concrete (patata, cupola) hanno pochi legami fortissimi,
+    # quelle evocative (nostalgia, attesa) legami medi con molte carte
+    picco = np.sort(Z, axis=1)[:, -5:].mean(1)
+    astr = np.clip((5.2 - picco) / 2.4, 0, 1)
+    # probabilità che un giocatore attento trovi la carta (4 che cercano, esche = migliore di 6 carte a caso)
     rng = np.random.default_rng(1)
-    TEMP, G, M = 1.0, 4, 48
+    TEMP, G, M = 0.6, 4, 48
     n = Z.shape[1]
     P = np.zeros_like(Z, dtype=np.float32)
     for k in range(len(ok)):
@@ -56,16 +64,15 @@ def main():
         altre = e.sum(1, keepdims=True) - e
         en = np.exp(z / TEMP)[None, None, :]
         P[k] = (en / (en + altre[:, :, None])).mean((0, 1))
-    # quante carte richiama fortemente ogni parola (z > 2.5): un po' di ambiguità rende l'indizio interessante
-    ampiezza = (Z > 2.5).sum(1)
+    EV = 3.0 * (1.0 - (1.0 - P) ** G - P ** G)
     indizi = []
     for c in range(n):
         z = Z[:, c]
-        buoni = np.where((z >= 2.8) & (ampiezza >= 3))[0]
-        if len(buoni) < 6:
-            buoni = np.argsort(-z)[:20]
-        # prima i legami forti, ma senza parole ripetute con la stessa radice
-        ordine = buoni[np.argsort(-z[buoni])]
+        soglia = np.where(tipo == 0, 2.4, 1.9)   # il legame con la carta deve esserci davvero
+        buoni = np.where(z >= soglia)[0]
+        if len(buoni) < 8:
+            buoni = np.argsort(-z)[:24]
+        ordine = buoni[np.argsort(-EV[buoni, c])]
         scelti, radici = [], set()
         for k in ordine:
             w = V[ok[k]]
@@ -73,13 +80,13 @@ def main():
             if r in radici:
                 continue
             radici.add(r)
-            scelti.append([w, round(float(z[k]), 2), round(float(P[k, c]), 3)])
-            if len(scelti) >= 16:
+            scelti.append([w, round(float(EV[k, c]), 3), round(float(P[k, c]), 3), round(float(astr[k]), 2), int(tipo[k])])
+            if len(scelti) >= 20:
                 break
         indizi.append(scelti)
     json.dump(indizi, open(os.path.join(D, 'indizi.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     for c in [0, 1, 2, 150, 300, 700, 1000, 1300]:
-        print(c, [x[:2] for x in indizi[c][:8]])
+        print(c, [(x[0], x[1], x[3]) for x in indizi[c][:8]])
 
 if __name__ == '__main__':
     main()

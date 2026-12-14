@@ -170,7 +170,7 @@ static func somiglianza(v: PackedFloat32Array, carta: int) -> float:
 # ------------------------------------------------------------------ decisioni
 ## temperatura delle scelte: più il personaggio è attento, meno sbaglia per distrazione
 static func _temp(pers: Dictionary) -> float:
-	return lerpf(1.6, 0.8, float(pers.get("cura", 0.6)))
+	return lerpf(1.2, 0.4, float(pers.get("cura", 0.6)))
 
 static func _scegli_pesata(valori: Array, temp: float, rng: RandomNumberGenerator) -> int:
 	if valori.is_empty():
@@ -200,10 +200,18 @@ static func narra(mano: Array, pers: Dictionary, rng: RandomNumberGenerator, usa
 			for x in indizi[c]:
 				if str(x[0]) in usati:
 					continue
-				# x = [indizio, forza del legame con la carta, probabilità che un giocatore la trovi]
-				# un carattere letterale sceglie legami più forti (indizi più facili), uno poetico più deboli
-				var bersaglio := lerpf(2.2, 3.2, lett)
-				var val := -absf(float(x[1]) - bersaglio)
+				# x = [indizio, punti attesi, probabilità che un giocatore attento la trovi, astrattezza 0-1,
+				#      tipo: 0 parola comune, 1 parola evocativa, 2 frase/proverbio/titolo]
+				# punti attesi: simulati contro giocatori attenti (né troppo facile né troppo difficile)
+				# stile: il poetico preferisce parole evocative, astratte e citazioni; il letterale parole concrete
+				var astr := float(x[3]) if x.size() > 3 else 0.5
+				var tipo := int(x[4]) if x.size() > 4 else 0
+				var val := float(x[1])
+				val += (0.5 - lett) * 1.2 * (astr - 0.4)
+				if tipo > 0:
+					val += lerpf(0.35, -0.1, lett)
+				if tipo == 2:
+					val += 0.1   # una citazione ben scelta fa sempre effetto
 				cand.append([val, c, str(x[0])])
 	if cand.is_empty():
 		var c: int = int(mano[rng.randi_range(0, mano.size() - 1)])
@@ -212,7 +220,7 @@ static func narra(mano: Array, pers: Dictionary, rng: RandomNumberGenerator, usa
 	var vals: Array = []
 	for x in cand:
 		vals.append(x[0])
-	var k := _scegli_pesata(vals, 0.35 * (1.2 - float(pers.get("cura", 0.6))), rng)
+	var k := _scegli_pesata(vals, lerpf(0.45, 0.06, float(pers.get("cura", 0.6))), rng)
 	var ind: String = cand[k][2]
 	return {"carta": cand[k][1], "indizio": ind.substr(0, 1).to_upper() + ind.substr(1)}
 
