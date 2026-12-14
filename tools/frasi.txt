@@ -1,0 +1,275 @@
+# Indizi «da Narratore» per l'IA: proverbi, modi di dire, titoli, atmosfere (uno per riga).
+# tools/impronte.py li aggiunge alle parole del vocabolario: per ogni carta l'IA sceglie fra parole e frasi.
+la quiete dopo la tempesta
+chi va piano va sano e va lontano
+casa dolce casa
+il tempo vola
+c'era una volta
+e vissero felici e contenti
+la notte porta consiglio
+il silenzio è d'oro
+non è tutto oro quel che luccica
+chi trova un amico trova un tesoro
+l'unione fa la forza
+tra il dire e il fare c'è di mezzo il mare
+meglio tardi che mai
+chi dorme non piglia pesci
+la curiosità uccise il gatto
+occhio non vede cuore non duole
+a caval donato non si guarda in bocca
+l'erba del vicino è sempre più verde
+il pesce grande mangia il pesce piccolo
+una rondine non fa primavera
+dopo la pioggia viene il sereno
+cercare un ago in un pagliaio
+avere la testa fra le nuvole
+toccare il cielo con un dito
+essere al settimo cielo
+fare castelli in aria
+navigare in cattive acque
+essere sulla stessa barca
+un pesce fuor d'acqua
+la goccia che fa traboccare il vaso
+prendere il toro per le corna
+in bocca al lupo
+salvato in corner
+l'ultima spiaggia
+il gioco del destino
+il filo rosso
+vivere sospesi
+la fine del mondo
+l'inizio di tutto
+il primo giorno di scuola
+il paese dei balocchi
+il mondo alla rovescia
+il mondo è piccolo
+ritorno al futuro
+viaggio al centro della terra
+ventimila leghe sotto i mari
+il giro del mondo in ottanta giorni
+alice nel paese delle meraviglie
+il piccolo principe
+la bella addormentata
+cappuccetto rosso
+pinocchio
+la bella e la bestia
+il gatto con gli stivali
+peter pan
+il mago di oz
+le mille e una notte
+don chisciotte
+moby dick
+l'isola del tesoro
+la sirenetta
+hansel e gretel
+il brutto anatroccolo
+la regina delle nevi
+il pifferaio magico
+romeo e giulietta
+essere o non essere
+la vita è un sogno
+la vita è bella
+la grande bellezza
+nuovo cinema paradiso
+il buono il brutto e il cattivo
+c'era una volta il west
+guerre stellari
+il signore degli anelli
+harry potter
+la storia infinita
+il mostro sotto il letto
+i sogni son desideri
+over the rainbow
+yellow submarine
+nel blu dipinto di blu
+volare
+la canzone del mare
+o sole mio
+il cielo in una stanza
+azzurro
+una lunga estate calda
+notte prima degli esami
+mille giorni di te e di me
+una casa in riva al mare
+lettera dal fronte
+lontano lontano
+il richiamo della foresta
+il canto delle sirene
+lacrime di coccodrillo
+il gatto e la volpe
+il lupo perde il pelo ma non il vizio
+chi semina vento raccoglie tempesta
+il tesoro nascosto
+la chiave di tutto
+la porta segreta
+dall'altra parte
+oltre lo specchio
+il lato oscuro
+un mondo a parte
+fuori dal coro
+contro corrente
+la goccia nel mare
+la luce in fondo al tunnel
+il buio oltre la siepe
+la notte stellata
+la luna di miele
+un raggio di sole
+nuvole in viaggio
+il vento del nord
+pioggia d'estate
+neve a ferragosto
+primavera
+autunno
+il letargo
+il risveglio
+fine dei giochi
+game over
+scacco matto
+l'ultimo ballo
+il primo bacio
+amore a prima vista
+cuore spezzato
+gelosia
+la nostalgia di casa
+la mamma è sempre la mamma
+fratelli coltelli
+il nonno racconta
+i ricordi d'infanzia
+la soffitta
+il baule dei ricordi
+la scatola dei sogni
+il carillon
+il circo
+il luna park
+la giostra
+il teatro dei burattini
+dietro le quinte
+lo spettacolo deve continuare
+la maschera
+carnevale
+la festa è finita
+buon compleanno
+la torta
+il regalo
+babbo natale
+la befana
+la calza
+fuochi d'artificio
+il capodanno
+il treno dei desideri
+binario nove e tre quarti
+in partenza
+il viaggio della speranza
+terra in vista
+naufragio
+l'isola deserta
+il faro
+la bottiglia con il messaggio
+la mappa del tesoro
+la caccia al tesoro
+x segna il punto
+il labirinto
+il filo di arianna
+il minotauro
+icaro
+il vaso di pandora
+il tallone d'achille
+il cavallo di troia
+la torre di babele
+l'arca di noè
+il paradiso perduto
+il giardino segreto
+il bosco incantato
+la casa stregata
+il castello di sabbia
+la torre d'avorio
+il pozzo dei desideri
+la fontana della giovinezza
+l'elisir di lunga vita
+la pozione magica
+l'incantesimo
+il sortilegio
+la maledizione
+il patto con il diavolo
+l'angelo custode
+il guardiano
+la sentinella
+l'attesa
+la pazienza
+la speranza
+la paura del buio
+il coraggio
+la solitudine
+il silenzio
+il segreto
+la bugia
+la verità
+il sogno
+l'incubo
+il risveglio dal sogno
+l'equilibrio
+il caos
+l'armonia
+la libertà
+la prigione dorata
+uccel di bosco
+volare via
+spiccare il volo
+cadere dalle nuvole
+con i piedi per terra
+a gambe levate
+in punta di piedi
+tutto sotto controllo
+l'ora di punta
+il tempo è denaro
+il conto alla rovescia
+all'ultimo minuto
+fuori tempo massimo
+ieri oggi e domani
+il futuro è adesso
+nel paese delle meraviglie
+mangiare la foglia
+un buco nell'acqua
+acqua passata
+la punta dell'iceberg
+sulla cresta dell'onda
+alla deriva
+il canto del cigno
+il cigno nero
+la pecora nera
+il lupo solitario
+il re leone
+la volpe e l'uva
+la cicala e la formica
+la lepre e la tartaruga
+il corvo e la volpe
+il topo di campagna e il topo di città
+un elefante in una cristalleria
+il pesce d'aprile
+la mosca bianca
+il grillo parlante
+la balena
+il drago
+l'unicorno
+la fenice
+il mostro di loch ness
+la strega
+il mago
+la fata
+il folletto
+il gigante
+il nano
+il re
+la regina
+il principe azzurro
+il cavaliere errante
+la principessa sul pisello
+la scarpetta di cristallo
+mezzanotte
+l'ora delle streghe
+l'alba
+il tramonto
+il crepuscolo
+l'arcobaleno
+la tempesta perfetta
+la calma piatta

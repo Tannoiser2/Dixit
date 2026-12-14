@@ -1,0 +1,10 @@
+{
+  "titolo": "Dixit",
+  "sottotitolo": "con tutte le espansioni",
+  "descrizione": "Il gioco delle immagini e della fantasia: il Narratore sceglie una carta e dice un indizio, gli altri calano un'esca e poi si vota la carta giusta. La TV fa da tavolo con il tabellone dei conigli; si entra inquadrando un QR code e si gioca dal telefono (indizio, carta, voto). I posti vuoti li gioca l'IA, che guarda davvero le carte e capisce gli indizi in italiano. 16 mazzi, dal gioco base a Odyssey, Journey, Quest, Origins, Daydreams, Memories, Revelations, Harmonies, Mirrors e Stella. Tutorial guidato e regolamento completo.",
+  "online": true,
+  "sezione": "conversione",
+  "ordine": 200,
+  "generi": ["Carte", "Famiglia", "Party"],
+  "bgg": 39856
+}
